@@ -50,7 +50,8 @@ export function useLocation() {
 
 /** Camera hook — launches the camera and returns a base64 image. */
 export function useCamera() {
-  const [photo, setPhoto] = useState<string | null>(null); // base64 or URI
+  const [photo, setPhoto] = useState<string | null>(null); // base64 preview
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const takePhoto = useCallback(async () => {
@@ -69,7 +70,8 @@ export function useCamera() {
         base64: true,
       });
       if (!result.canceled && result.assets[0]) {
-        setPhoto(result.assets[0].base64 || result.assets[0].uri);
+        setPhoto(result.assets[0].base64 || null);
+        setPhotoUri(result.assets[0].uri);
       }
     } catch {
       // Camera error — silently fail
@@ -77,7 +79,7 @@ export function useCamera() {
     setLoading(false);
   }, []);
 
-  const clearPhoto = useCallback(() => setPhoto(null), []);
+  const clearPhoto = useCallback(() => { setPhoto(null); setPhotoUri(null); }, []);
 
-  return { photo, loading, takePhoto, clearPhoto };
+  return { photo, photoUri, loading, takePhoto, clearPhoto };
 }

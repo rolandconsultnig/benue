@@ -35,6 +35,20 @@ Thumbs.db
 # Testing
 coverage/
 .nyc_output/
+playwright-report/
+test-results/
+
+# Local deployment helpers and credentials
+.deploy/
+
+# Generated Vite config output
+packages/console/vite.config.js
+packages/console/vite.config.d.ts
+
+# Local runtime data and uploaded media
+.runtime/
+storage/
+packages/api/storage/
 
 # Docker
 docker-data/

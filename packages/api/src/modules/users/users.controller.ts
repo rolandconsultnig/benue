@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser, Role } from '@cewers/shared';
+import { CreateUserDto, SetUserActiveDto } from './users.dto';
 import { Capability } from '@cewers/shared';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -35,8 +36,8 @@ export class UsersController {
   @UseGuards(CapabilitiesGuard)
   @Capabilities(Capability.MANAGE_USERS)
   create(
-    @Body() dto: { phone: string; password: string; name: string; role: Role; agency?: string; lgaId?: string },
-  ): Promise<AuthUser> {
+    @Body() dto: CreateUserDto,
+  ): Promise<{ user: AuthUser; temporaryPassword: string }> {
     return this.users.create(dto);
   }
 
@@ -44,7 +45,7 @@ export class UsersController {
   @ApiOperation({ summary: 'Activate or deactivate a user (ADMIN)' })
   @UseGuards(CapabilitiesGuard)
   @Capabilities(Capability.MANAGE_USERS)
-  setActive(@Param('id') id: string, @Body() dto: { isActive: boolean }) {
+  setActive(@Param('id') id: string, @Body() dto: SetUserActiveDto) {
     return this.users.setActive(id, dto.isActive);
   }
 }

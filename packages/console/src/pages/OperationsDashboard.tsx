@@ -100,13 +100,13 @@ export default function OperationsDashboard() {
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-bold font-mono text-emerald-400">
-              {kpis?.meanDispatchMinutes != null ? `${kpis.meanDispatchMinutes}m` : '8.4m'}
+              {kpis?.meanDispatchMinutes != null ? `${kpis.meanDispatchMinutes}m` : '—'}
             </span>
             <span className="text-xs text-emerald-500/80 font-mono">AVG TIME</span>
           </div>
           <div className="mt-2 text-[11px] text-slate-400 flex items-center justify-between border-t border-slate-800/80 pt-2">
             <span>Target Compliance:</span>
-            <span className="font-mono font-bold text-emerald-400">94.2%</span>
+            <span className="font-mono font-bold text-emerald-400">{kpis?.dispatchSlaCompliance != null ? `${Math.round(kpis.dispatchSlaCompliance * 100)}%` : '—'}</span>
           </div>
         </div>
 
@@ -118,7 +118,7 @@ export default function OperationsDashboard() {
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-bold font-mono text-cyan-400">
-              {kpis ? `${Math.round(kpis.resolutionRate * 100)}%` : '87%'}
+              {kpis ? `${Math.round(kpis.resolutionRate * 100)}%` : '—'}
             </span>
             <span className="text-xs text-cyan-500/80 font-mono">CLEARED</span>
           </div>
@@ -229,7 +229,7 @@ export default function OperationsDashboard() {
               const status = forceStatus.get(lga.id) ?? { available: 0, deployed: 0, total: 0 };
               const alertCol = alertColor(lga.currentAlertLevel);
               const availPercent =
-                status.total > 0 ? Math.round((status.available / status.total) * 100) : 100;
+                status.total > 0 ? Math.round((status.available / status.total) * 100) : null;
               return (
                 <div
                   key={lga.id}
@@ -254,11 +254,11 @@ export default function OperationsDashboard() {
                   <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden flex">
                     <div
                       className="bg-emerald-500 h-full transition-all"
-                      style={{ width: `${availPercent}%` }}
+                      style={{ width: `${availPercent ?? 0}%` }}
                     />
                     <div
                       className="bg-orange-500 h-full transition-all"
-                      style={{ width: `${100 - availPercent}%` }}
+                      style={{ width: `${100 - (availPercent ?? 100)}%` }}
                     />
                   </div>
                 </div>

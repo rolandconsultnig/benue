@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MediaType } from '@cewers/shared';
 import { Capability } from '@cewers/shared';
@@ -8,6 +9,7 @@ import { CreateMediaAssetDto } from './dto/media.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CapabilitiesGuard } from '../../common/guards/capabilities.guard';
 import { Capabilities } from '../../common/decorators/capabilities.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('media')
 @ApiBearerAuth()
@@ -28,6 +30,35 @@ export class MediaController {
   @Capabilities(Capability.VIEW_COP_MAP)
   findOrphans(): Promise<MediaAsset[]> {
     return this.media.findOrphans();
+  }
+
+  @Put('content/:id')
+  @Public()
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Upload media bytes through a signed local-development URL' })
+  uploadLocal(
+    @Param('id') id: string,
+    @Query('expires') expires: string,
+    @Query('signature') signature: string,
+    @Req() request: Request,
+  ): Promise<void> {
+    return this.media.uploadLocal(id, Number(expires), signature, request);
+  }
+
+  @Get('content/:id')
+  @Public()
+  @ApiOperation({ summary: 'Download media bytes through a signed local-development URL' })
+  async openLocal(
+    @Param('id') id: string,
+    @Query('expires') expires: string,
+    @Query('signature') signature: string,
+  ): Promise<StreamableFile> {
+    const content = await this.media.openLocal(id, Number(expires), signature);
+    return new StreamableFile(content.stream, {
+      type: content.mimeType,
+      length: content.size,
+      disposition: `inline; filename="${content.filename}"`,
+    });
   }
 
   @Get(':id')

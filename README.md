@@ -34,7 +34,7 @@ Double-click **`setup.bat`** (or run in PowerShell):
 ```powershell
 .\setup.bat
 ```
-This installs pnpm, all dependencies, starts Docker infrastructure, runs database migrations, and seeds the database with **9 LGAs, ~92 wards, 15 SOPs, 6 demo users, and 40 sample incidents**.
+This installs pnpm, all dependencies, starts Docker infrastructure, runs database migrations, and can seed development data after you set a unique `SEED_USER_PASSWORD`. Never reuse that temporary password in production.
 
 ### Daily development
 Double-click **`dev.bat`** (or):
@@ -55,18 +55,9 @@ pnpm dev             # start all services
 
 ---
 
-## Demo accounts
+## Development identities
 
-All passwords: `cewers123`. ⚠️ **Demo only — never deploy with these.**
-
-| Phone | Role | Scope |
-|---|---|---|
-| `+2348000000001` | CITIZEN | — |
-| `+2348000000002` | CFP (Community Focal Point) | Agatu |
-| `+2348000000003` | OPERATOR | Agatu |
-| `+2348000000004` | ANALYST | All LGAs |
-| `+2348000000005` | COMMANDER | All LGAs |
-| `+2348000000006` | ADMIN | All LGAs |
+Development seeding is optional and requires `SEED_USER_PASSWORD`. Seeded non-citizen accounts must replace that temporary password at first sign-in. Production startup never seeds users or sample incidents; create the initial administrator through a controlled bootstrap process.
 
 ---
 

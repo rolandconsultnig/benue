@@ -151,6 +151,13 @@ export default function Layout() {
                 </div>
               </div>
               <button
+                onClick={() => navigate('/change-password')}
+                className="p-1.5 text-slate-400 hover:text-orange-400 hover:bg-slate-800 rounded transition-colors"
+                title="Change Password"
+              >
+                🔑
+              </button>
+              <button
                 onClick={handleLogout}
                 className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded transition-colors"
                 title="Sign Out"

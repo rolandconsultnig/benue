@@ -142,10 +142,10 @@ export default function SituationMonitor() {
         {/* Clock */}
         <div className="text-right">
           <div className="text-2xl font-mono font-bold tabular-nums">
-            {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Africa/Lagos' })}<span className="text-sm text-cyan-500"> WAT</span>
           </div>
           <div className="text-[10px] text-white/40 uppercase tracking-wider">
-            {now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+            {now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' })}
           </div>
         </div>
       </header>

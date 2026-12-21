@@ -196,6 +196,33 @@ enum MediaType {
   AUDIO
 }
 
+enum SensorType {
+  DRONE
+  CAMERA
+  TRESPASS
+  GUNSHOT
+  METAL
+}
+
+enum SensorStatus {
+  ONLINE
+  DEGRADED
+  OFFLINE
+  MAINTENANCE
+}
+
+enum SensorSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum PlaybookStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
 // ─── Geography ────────────────────────────────────────────────────────────────
 
 model Lga {
@@ -214,6 +241,7 @@ model Lga {
   responders  Responder[]
   vehicles    Vehicle[]
   users       User[]
+  sensors     SensorNode[]
   miniCentres MiniCommandCentre?
 
   @@index([code])
@@ -232,6 +260,7 @@ model Ward {
   incidents  Incident[]
   alerts     AlertState[]
   indicators EwiIndicator[]
+  sensors    SensorNode[]
 
   @@index([lgaId])
 }
@@ -241,6 +270,7 @@ model Ward {
 model User {
   id           String     @id @default(cuid())
   phone        String     @unique
+  username     String?    @unique
   passwordHash String
   name         String
   role         Role       @default(CITIZEN)
@@ -249,6 +279,7 @@ model User {
   lgaId        String?
   avatarUrl    String?
   isActive     Boolean    @default(true)
+  mustChangePassword Boolean @default(false)
   lastLoginAt  DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -256,6 +287,7 @@ model User {
   reportedIncidents  Incident[]     @relation("ReporterIncidents")
   events             IncidentEvent[]
   responders         Responder[]
+  playbookExecutions PlaybookExecution[]
   auditLogs          AuditLog[]
   refreshTokens      RefreshToken[]
 
@@ -277,6 +309,11 @@ model RefreshToken {
 
 // ─── Incidents ────────────────────────────────────────────────────────────────
 
+model IncidentReferenceCounter {
+  year       Int @id
+  nextNumber Int @default(1)
+}
+
 model Incident {
   id           String   @id @default(cuid())
   reference    String   @unique // CEW-2024-00001
@@ -297,10 +334,11 @@ model Incident {
   // Reporter (null for anonymous)
   reporter  User? @relation("ReporterIncidents", fields: [reporterId], references: [id])
   reporterId String?
+  reporterPhone String?
 
   // Response assignment
   assignedResponder  Responder? @relation("IncidentAssignedResponder", fields: [assignedResponderId], references: [id])
-  assignedResponderId String? @unique
+  assignedResponderId String?
   responseTier       ResponseTier?
   responseModality   ResponseModality?
   responseSopCode    String? // Linked SOP code (SOP-01..)
@@ -316,6 +354,7 @@ model Incident {
   // Relations
   events IncidentEvent[]
   media  MediaAsset[]
+  playbookExecutions PlaybookExecution[]
 
   @@index([status])
   @@index([priority])
@@ -324,6 +363,7 @@ model Incident {
   @@index([wardId])
   @@index([createdAt])
   @@index([occurredAt])
+  @@index([assignedResponderId])
 }
 
 model IncidentEvent {
@@ -372,7 +412,7 @@ model Responder {
   vehicleId String?
   user      User?           @relation(fields: [userId], references: [id])
   userId    String?
-  currentIncident   Incident? @relation("IncidentAssignedResponder")
+  assignedIncidents Incident[] @relation("IncidentAssignedResponder")
   currentIncidentId String? @unique
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
@@ -462,8 +502,74 @@ model Sop {
   leadAgency      Agency
   supportAgencies Agency[]
   steps           String[]
+  executions      PlaybookExecution[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+}
+
+// ─── Sensor Monitoring ────────────────────────────────────────────────────────
+
+model SensorNode {
+  id             String       @id @default(cuid())
+  externalId     String       @unique
+  name           String
+  type           SensorType
+  status         SensorStatus @default(OFFLINE)
+  manufacturer   String?
+  firmware       String?
+  lga            Lga          @relation(fields: [lgaId], references: [id])
+  lgaId          String
+  ward           Ward?        @relation(fields: [wardId], references: [id])
+  wardId         String?
+  geo            Unsupported("geography(Point,4326)")?
+  streamUrl      String?
+  metadata       Json?
+  lastHeartbeatAt DateTime?
+  lastReadingAt  DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  events         SensorEvent[]
+
+  @@index([type, status])
+  @@index([lgaId])
+  @@index([wardId])
+}
+
+model SensorEvent {
+  id         String         @id @default(cuid())
+  node       SensorNode     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  nodeId     String
+  externalId String?        @unique
+  eventType  String
+  severity   SensorSeverity @default(INFO)
+  summary    String
+  reading    Json?
+  observedAt DateTime       @default(now())
+  createdAt  DateTime       @default(now())
+
+  @@index([nodeId, observedAt])
+  @@index([severity, observedAt])
+}
+
+// ─── Persisted SOP Execution ──────────────────────────────────────────────────
+
+model PlaybookExecution {
+  id          String         @id @default(cuid())
+  incident    Incident       @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  incidentId  String
+  sop         Sop            @relation(fields: [sopCode], references: [code])
+  sopCode     String
+  status      PlaybookStatus @default(ACTIVE)
+  currentStep Int            @default(0)
+  stepStates  Json           @default("[]")
+  startedBy   User           @relation(fields: [startedById], references: [id])
+  startedById String
+  startedAt   DateTime       @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([incidentId, sopCode])
+  @@index([status, updatedAt])
 }
 
 // ─── Audit Log (immutable) ────────────────────────────────────────────────────

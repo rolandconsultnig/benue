@@ -49,7 +49,7 @@ services:
       /bin/sh -c "
       mc alias set local http://minio:9000 ${MINIO_ACCESS_KEY:-cewers_minio} ${MINIO_SECRET_KEY:-cewers_minio_secret};
       mc mb --ignore-existing local/${MINIO_BUCKET:-cewers-media};
-      mc anonymous set download local/${MINIO_BUCKET:-cewers-media};
+      mc anonymous set none local/${MINIO_BUCKET:-cewers-media};
       echo 'Bucket ready.';
       "
     restart: "no"

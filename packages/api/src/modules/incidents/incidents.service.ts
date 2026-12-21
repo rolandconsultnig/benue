@@ -19,6 +19,7 @@ import {
 } from '@cewers/shared';
 import { RealtimeEmitter, REALTIME_EMITTER } from '../realtime/realtime.events';
 import type { RequestUser } from '../../common/decorators/current-user.decorator';
+import { MediaService } from '../media/media.service';
 import { CreateIncidentDto, UpdateIncidentDto, AddEventDto } from './dto/incident.dto';
 
 @Injectable()
@@ -28,26 +29,28 @@ export class IncidentsService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(REALTIME_EMITTER) private readonly realtime: RealtimeEmitter,
+    private readonly media: MediaService,
   ) {}
 
   // ─── Report a new incident (entry point for all 5 channels) ───────────────
 
   async report(dto: CreateIncidentDto, user?: RequestUser): Promise<Incident> {
-    // 1. Resolve the LGA + ward for the report location
-    const { lga, ward } = await this.resolveLocation(dto.geo);
-    if (!lga) {
-      throw new BadRequestException('Report location is outside Benue South LGAs');
+    // Resolve a supplied ward/LGA or locate the nearest ward for GPS reports.
+    const { lga, ward, geo } = await this.resolveLocation(dto);
+    if (!lga || !geo) {
+      throw new BadRequestException('Select a valid Benue South ward or provide a report location within 15 km of a ward');
     }
 
     // 2. Generate a sequential reference (CEW-2024-00001)
     const reference = await this.nextReference();
 
-    // 3. Pick default priority from category if not hinted
+    // 3. Trusted PANIC reports are always P1; other channels use an optional
+    // trusted hint or the category default. Public web reports supply no hint.
     const categoryMeta = CATEGORIES.find((c) => c.value === dto.category);
-    const priority = dto.priorityHint ?? categoryMeta?.defaultPriority ?? 'P3';
-
-    // 4. Panic channel auto-elevates to P1 and bypasses triage queue
     const isPanic = dto.channel === 'PANIC';
+    const priority = isPanic ? 'P1' : dto.priorityHint ?? categoryMeta?.defaultPriority ?? 'P3';
+
+    // 4. PANIC bypasses the pending queue but still requires operator triage.
     const initialStatus = isPanic ? 'IN_TRIAGE' : 'PENDING';
 
     const reporterId = dto.anonymous ? null : user?.id ?? null;
@@ -66,12 +69,13 @@ export class IncidentsService {
         lgaId: lga.id,
         wardId: ward?.id ?? null,
         reporterId,
+        reporterPhone: dto.reporterPhone?.trim() || null,
         occurredAt: dto.occurredAt ? new Date(dto.occurredAt) : new Date(),
       },
       include: { events: true, media: true },
     });
 
-    await this.prisma.setGeo('Incident', incident.id, 'geo', dto.geo.lng, dto.geo.lat);
+    await this.prisma.setGeo('Incident', incident.id, 'geo', geo.lng, geo.lat);
 
     // 6. Add the CREATED timeline event
     await this.prisma.incidentEvent.create({
@@ -88,7 +92,7 @@ export class IncidentsService {
     // 7. Attach media if provided
     if (dto.mediaIds && dto.mediaIds.length > 0) {
       await this.prisma.mediaAsset.updateMany({
-        where: { id: { in: dto.mediaIds } },
+        where: { id: { in: dto.mediaIds }, incidentId: null },
         data: { incidentId: incident.id },
       });
     }
@@ -173,27 +177,32 @@ export class IncidentsService {
     if (!incident) throw new NotFoundException('Incident not found');
     const responder = await this.prisma.responder.findUnique({ where: { id: responderId } });
     if (!responder) throw new NotFoundException('Responder not found');
-    if (responder.status !== 'AVAILABLE') {
-      throw new BadRequestException(`Responder ${responder.callsign} is not available (status: ${responder.status})`);
+    if (responder.status !== 'AVAILABLE' || responder.currentIncidentId) {
+      throw new BadRequestException(`Responder ${responder.callsign} is not available for a new assignment`);
     }
 
-    await this.prisma.$transaction([
-      this.prisma.incident.update({
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.responder.updateMany({
+        where: { id: responderId, status: 'AVAILABLE', currentIncidentId: null },
+        data: { status: 'DISPATCHED', currentIncidentId: id },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException(`Responder ${responder.callsign} was assigned to another incident`);
+      }
+      await tx.incident.update({
         where: { id },
         data: {
           status: 'DISPATCHED',
           assignedResponderId: responderId,
           dispatchedAt: new Date(),
         },
-      }),
-      this.prisma.responder.update({
-        where: { id: responderId },
-        data: { status: 'DISPATCHED', currentIncidentId: id },
-      }),
-    ]);
+      });
+    });
 
     await this.recordEvent(id, 'DISPATCHED', user, `Responder ${responder.callsign} dispatched.`);
-    this.realtime.broadcast('incident.dispatched', { incidentId: id, responderId });
+    const event = { type: 'incident.dispatched' as const, incidentId: id, responderId };
+    this.realtime.broadcast('incident.dispatched', event);
+    this.realtime.emit(`lga:${incident.lgaId}`, 'incident.dispatched', event);
     return this.findOne(id);
   }
 
@@ -205,6 +214,25 @@ export class IncidentsService {
   }
 
   // ─── Query / read ─────────────────────────────────────────────────────────
+
+  async trackByReference(reference: string) {
+    const incident = await this.prisma.incident.findUnique({
+      where: { reference: reference.toUpperCase() },
+      select: { reference: true, status: true, priority: true, createdAt: true, closedAt: true },
+    });
+    if (!incident) throw new NotFoundException('Incident reference not found');
+    return incident;
+  }
+
+  async findMine(userId: string): Promise<Incident[]> {
+    const incidents = await this.prisma.incident.findMany({
+      where: { reporterId: userId },
+      include: { events: { take: 1, orderBy: { createdAt: 'desc' } }, media: true },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return Promise.all(incidents.map((incident) => this.serializeIncident(incident)));
+  }
 
   async findOne(id: string): Promise<Incident> {
     const incident = await this.prisma.incident.findUnique({
@@ -306,18 +334,38 @@ export class IncidentsService {
 
   private async nextReference(): Promise<string> {
     const year = new Date().getFullYear();
-    const count = await this.prisma.incident.count({ where: { reference: { startsWith: `CEW-${year}-` } } });
-    return `CEW-${year}-${String(count + 1).padStart(5, '0')}`;
+    const [counter] = await this.prisma.$queryRaw<{ nextNumber: number }[]>`
+      INSERT INTO "IncidentReferenceCounter" ("year", "nextNumber")
+      VALUES (${year}, 2)
+      ON CONFLICT ("year")
+      DO UPDATE SET "nextNumber" = "IncidentReferenceCounter"."nextNumber" + 1
+      RETURNING "nextNumber"
+    `;
+    const number = counter.nextNumber - 1;
+    return `CEW-${year}-${String(number).padStart(5, '0')}`;
   }
 
-  private async resolveLocation(point: GeoPoint): Promise<{ lga: any; ward: any }> {
-    // Nearest ward within 15km (returns only id + lng/lat/distance)
-    const nearest = await this.prisma.findNearby<any>('Ward', 'centroid', point, 15_000);
-    if (nearest.length === 0) return { lga: null, ward: null };
-    const nearestWardId = nearest[0].id;
-    const ward = await this.prisma.ward.findUnique({ where: { id: nearestWardId } });
+  private async resolveLocation(dto: CreateIncidentDto): Promise<{ lga: any; ward: any; geo: GeoPoint | null }> {
+    if (dto.wardId) {
+      const ward = await this.prisma.ward.findUnique({ where: { id: dto.wardId } });
+      if (!ward || (dto.lgaId && ward.lgaId !== dto.lgaId)) return { lga: null, ward: null, geo: null };
+      const lga = await this.prisma.lga.findUnique({ where: { id: ward.lgaId } });
+      const centroid = await this.prisma.getGeo('Ward', ward.id, 'centroid');
+      return { lga, ward, geo: dto.geo ?? centroid };
+    }
+    if (dto.lgaId) {
+      const lga = await this.prisma.lga.findUnique({ where: { id: dto.lgaId } });
+      const centroid = lga ? await this.prisma.getGeo('Lga', lga.id, 'centroid') : null;
+      return { lga, ward: null, geo: dto.geo ?? centroid };
+    }
+    if (!dto.geo) return { lga: null, ward: null, geo: null };
+
+    // Wards are represented by centroids; nearest ward within 15 km is the service-area proxy.
+    const nearest = await this.prisma.findNearby<any>('Ward', 'centroid', dto.geo, 15_000);
+    if (nearest.length === 0) return { lga: null, ward: null, geo: dto.geo };
+    const ward = await this.prisma.ward.findUnique({ where: { id: nearest[0].id } });
     const lga = ward ? await this.prisma.lga.findUnique({ where: { id: ward.lgaId } }) : null;
-    return { lga, ward };
+    return { lga, ward, geo: dto.geo };
   }
 
   private async serializeIncident(i: any): Promise<Incident> {
@@ -335,6 +383,7 @@ export class IncidentsService {
       wardId: i.wardId,
       channel: i.channel,
       reporterId: i.reporterId,
+      reporterPhone: i.reporterPhone,
       assignedResponderId: i.assignedResponderId,
       responseTier: i.responseTier,
       responseModality: i.responseModality,
@@ -344,14 +393,14 @@ export class IncidentsService {
       onSceneAt: i.onSceneAt,
       resolvedAt: i.resolvedAt,
       closedAt: i.closedAt,
-      media: (i.media ?? []).map((m: any) => ({
+      media: await Promise.all((i.media ?? []).map(async (m: any) => ({
         id: m.id,
         type: m.type,
         storageKey: m.storageKey,
-        url: m.url,
+        url: (await this.media.getDownloadUrl(m.id)).url,
         geo: null,
         createdAt: m.createdAt,
-      })),
+      }))),
       events: (i.events ?? []).map((e: any) => ({
         id: e.id,
         type: e.type,

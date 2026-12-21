@@ -26,8 +26,8 @@ export default function MyReportsScreen() {
     setLoading(true);
     try {
       if (tab === 'synced') {
-        const data = await api.get<{ items: any[] }>('/api/incidents?pageSize=50');
-        setSyncedReports(data.items);
+        const data = await api.get<any[]>('/api/incidents/mine');
+        setSyncedReports(data);
       } else {
         setQueue(await getQueue());
       }

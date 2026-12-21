@@ -62,21 +62,27 @@ async function refreshToken(): Promise<boolean> {
   }
 }
 
+export interface ApiRequestOptions extends RequestInit {
+  /** Public endpoints must not trigger token refresh or a console redirect. */
+  skipAuth?: boolean;
+}
+
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit = {},
+  options: ApiRequestOptions = {},
 ): Promise<T> {
+  const { skipAuth = false, ...requestOptions } = options;
   const token = getAccessToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
+    ...(requestOptions.headers as Record<string, string>),
   };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (token && !skipAuth) headers['Authorization'] = `Bearer ${token}`;
 
-  let res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  let res = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers });
 
-  // Auto-refresh on 401
-  if (res.status === 401 && !path.includes('/auth/')) {
+  // Only authenticated console requests may refresh a session or redirect.
+  if (res.status === 401 && !skipAuth && !path.includes('/auth/')) {
     if (!isRefreshing) {
       isRefreshing = true;
       refreshPromise = refreshToken();
@@ -87,11 +93,20 @@ export async function apiFetch<T>(
 
     if (refreshed) {
       headers['Authorization'] = `Bearer ${getAccessToken()}`;
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      res = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers });
     } else {
       clearSession();
       window.location.href = '/login';
       throw new Error('Session expired');
+    }
+  }
+
+  if (res.status === 403) {
+    const error = await res.clone().json().catch(() => null);
+    if (error?.code === 'PASSWORD_CHANGE_REQUIRED') {
+      const user = getStoredUser();
+      if (user) localStorage.setItem(USER_KEY, JSON.stringify({ ...user, mustChangePassword: true }));
+      window.location.href = '/change-password';
     }
   }
 
@@ -105,7 +120,7 @@ export async function apiFetch<T>(
 
 // Convenience methods
 export const api = {
-  get: <T>(path: string) => apiFetch<T>(path),
+  get: <T>(path: string, options?: ApiRequestOptions) => apiFetch<T>(path, options),
   post: <T>(path: string, body?: unknown) =>
     apiFetch<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>

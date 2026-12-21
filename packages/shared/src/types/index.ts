@@ -47,11 +47,13 @@ export type WardRef = {
 export type AuthUser = {
   id: string;
   phone: string;
+  username?: string | null;
   name: string;
   role: string;
   agency?: string | null;
   lgaId?: string | null;
   avatarUrl?: string | null;
+  mustChangePassword: boolean;
 };
 
 export type AuthSession = {
@@ -62,7 +64,8 @@ export type AuthSession = {
 };
 
 export type LoginDto = {
-  phone: string;
+  username?: string;
+  phone?: string;
   password: string;
 };
 
@@ -84,7 +87,11 @@ export type RefreshDto = {
 export type CreateIncidentDto = {
   category: IncidentCategory;
   description: string;
-  geo: GeoPoint;
+  /** Coordinates may be omitted only when a wardId is supplied. */
+  geo?: GeoPoint;
+  lgaId?: string;
+  wardId?: string;
+  reporterPhone?: string;
   /** ISO date or null. Defaults to now on the server. */
   occurredAt?: string;
   channel: Channel;
@@ -125,6 +132,7 @@ export type Incident = {
   wardId: string | null;
   channel: Channel;
   reporterId: string | null;
+  reporterPhone: string | null;
   assignedResponderId: string | null;
   responseTier: ResponseTier | null;
   responseModality: ResponseModality | null;
@@ -196,6 +204,7 @@ export type Paginated<T> = {
 // ─── LGAs / Wards ─────────────────────────────────────────────────────────────
 
 export type Lga = LgaRef & {
+  code: string;
   state: string;
   centroid: GeoPoint;
   wardCount: number;
@@ -205,6 +214,7 @@ export type Lga = LgaRef & {
 };
 
 export type Ward = WardRef & {
+  code: string;
   centroid: GeoPoint;
   currentAlertLevel: AlertLevel;
   currentScore: number;
@@ -273,12 +283,68 @@ export type DashboardKpis = {
   reportsByChannel: Record<Channel, number>;
   incidentsByCategory: Record<IncidentCategory, number>;
   resolutionRate: number; // 0-1
+  dispatchSlaCompliance: number | null; // 0-1, null when no dispatches exist
 };
 
 export type TrendPoint = {
   date: string; // ISO date (day)
   count: number;
   category?: IncidentCategory;
+};
+
+// ─── Sensor monitoring ────────────────────────────────────────────────────────
+
+export type SensorType = 'DRONE' | 'CAMERA' | 'TRESPASS' | 'GUNSHOT' | 'METAL';
+export type SensorStatus = 'ONLINE' | 'DEGRADED' | 'OFFLINE' | 'MAINTENANCE';
+export type SensorSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export type SensorEvent = {
+  id: string;
+  nodeId: string;
+  eventType: string;
+  severity: SensorSeverity;
+  summary: string;
+  reading: Record<string, unknown> | null;
+  observedAt: string;
+};
+
+export type SensorNode = {
+  id: string;
+  externalId: string;
+  name: string;
+  type: SensorType;
+  status: SensorStatus;
+  lgaId: string;
+  lgaName: string;
+  wardId: string | null;
+  wardName: string | null;
+  geo: GeoPoint | null;
+  lastHeartbeatAt: string | null;
+  lastReadingAt: string | null;
+  metadata: Record<string, unknown> | null;
+  events: SensorEvent[];
+};
+
+// ─── Playbook execution ───────────────────────────────────────────────────────
+
+export type PlaybookStepState = {
+  index: number;
+  completedAt: string | null;
+  completedBy: string | null;
+  note: string | null;
+};
+
+export type PlaybookExecution = {
+  id: string;
+  incidentId: string;
+  sopCode: string;
+  status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  currentStep: number;
+  stepStates: PlaybookStepState[];
+  startedById: string;
+  startedByName: string;
+  startedAt: string;
+  completedAt: string | null;
 };
 
 // ─── Realtime events (Socket.IO payloads) ─────────────────────────────────────

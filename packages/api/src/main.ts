@@ -8,51 +8,42 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   const config = app.get(ConfigService);
+  const isProduction = config.get<string>('NODE_ENV') === 'production';
 
   app.useLogger(['log', 'error', 'warn', 'debug']);
   app.setGlobalPrefix('api');
+  app.enableShutdownHooks();
+  app.getHttpAdapter().getInstance().set('trust proxy', config.get<string>('TRUST_PROXY') === 'true' ? 1 : false);
 
-  // CORS — allow the Vite console and Expo dev client
   app.enableCors({
-    origin: (config.get('CORS_ORIGIN') || 'http://localhost:5163').split(','),
+    origin: (config.get('CORS_ORIGIN') || 'http://localhost:7100,http://localhost:5163').split(','),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
-  // Helmet for security headers (relaxed for Swagger UI)
-  app.use(
-    helmet({
-      contentSecurityPolicy: false,
-      crossOriginEmbedderPolicy: false,
-    }),
-  );
+  // Production APIs emit strict security headers and do not host Swagger UI.
+  app.use(helmet(isProduction ? {} : { contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    transformOptions: { enableImplicitConversion: true },
+  }));
 
-  // Global validation pipe — strips unknown props, validates DTOs
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
-
-  // Swagger / OpenAPI at /api/docs
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('CEWERS API')
-    .setDescription('Conflict Early Warning & Early Response System — Benue South')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  if (!isProduction) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('CEWERS API')
+      .setDescription('Conflict Early Warning & Early Response System — Benue South')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = config.get<number>('API_PORT', 4000);
-  await app.listen(port);
-
-  const url = await app.getUrl();
-  Logger.log(`🚀 CEWERS API running on   ${url}/api`, 'Bootstrap');
-  Logger.log(`📖 Swagger docs at         ${url}/api/docs`, 'Bootstrap');
+  await app.listen(port, '0.0.0.0');
+  Logger.log(`CEWERS API listening on port ${port} (${isProduction ? 'production' : 'development'})`, 'Bootstrap');
 }
 
 bootstrap();

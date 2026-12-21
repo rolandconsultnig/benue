@@ -62,7 +62,11 @@ export function categoryMeta(cat: IncidentCategory): CategoryMeta {
 
 export function formatTime(iso: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Africa/Lagos', // WAT (GMT+1) — platform standard display timezone
+  });
 }
 
 export function formatDateTime(iso: string | null): string {
@@ -72,6 +76,7 @@ export function formatDateTime(iso: string | null): string {
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Africa/Lagos', // WAT (GMT+1)
   });
 }
 

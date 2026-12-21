@@ -1,11 +1,18 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Responder, Vehicle, GeoPoint } from '@cewers/shared';
+import { ResponderStatus } from '@cewers/shared';
 import { Capability } from '@cewers/shared';
 import { RespondersService } from './responders.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CapabilitiesGuard } from '../../common/guards/capabilities.guard';
 import { Capabilities } from '../../common/decorators/capabilities.decorator';
+import { IsEnum } from 'class-validator';
+
+class UpdateResponderStatusDto {
+  @IsEnum(ResponderStatus)
+  status!: ResponderStatus;
+}
 
 @ApiTags('responders')
 @ApiBearerAuth()
@@ -49,7 +56,7 @@ export class RespondersController {
 
   @Patch(':id/status')
   @Capabilities(Capability.DISPATCH_RESPONDER)
-  updateStatus(@Param('id') id: string, @Body() dto: { status: string }) {
+  updateStatus(@Param('id') id: string, @Body() dto: UpdateResponderStatusDto) {
     return this.responders.updateStatus(id, dto.status);
   }
 }

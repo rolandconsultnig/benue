@@ -21,7 +21,7 @@ import { Channel, IncidentCategory } from '@cewers/shared';
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  const { coords, getLocation } = useLocation();
+  const { getLocation } = useLocation();
   const [panicHolding, setPanicHolding] = useState(false);
   const [panicSent, setPanicSent] = useState(false);
   const [queueCount, setQueueCount] = useState(0);
@@ -42,35 +42,32 @@ export default function HomeScreen() {
 
     // Get location — await the returned coords directly (not stale state)
     const loc = await getLocation();
+    if (!loc) {
+      Alert.alert('SOS not sent', 'Location is required. Enable location services or call 112 immediately.');
+      setPanicSent(false);
+      setPanicHolding(false);
+      return;
+    }
 
-    // Fire panic report immediately
+    // Fire panic report immediately with the device's real coordinates.
     try {
       const { api, isOnline } = await import('../../src/api/client');
       const online = await isOnline();
-      const geo = loc || { lng: 8.05, lat: 7.2 }; // fallback to Benue South centroid
-
       const dto = {
         category: IncidentCategory.ATTACK_IN_PROGRESS,
         description: 'PANIC / SOS triggered from mobile app',
-        geo,
+        geo: loc,
         channel: Channel.PANIC,
         priorityHint: 'P1',
       };
 
-      if (online) {
-        await api.post('/api/panic', { lng: geo.lng, lat: geo.lat });
-      } else {
-        await enqueueReport(dto, true);
-      }
-    } catch {
-      // If all else fails, enqueue
-      await enqueueReport({
-        category: IncidentCategory.ATTACK_IN_PROGRESS,
-        description: 'PANIC / SOS',
-        geo: coords || { lng: 0, lat: 0 },
-        channel: Channel.PANIC,
-        priorityHint: 'P1',
-      }, true);
+      if (online) await api.post('/api/panic', { lng: loc.lng, lat: loc.lat });
+      else await enqueueReport(dto, true);
+    } catch (error: any) {
+      Alert.alert('SOS not sent', error?.message || 'Call 112 immediately. The report was not queued because the server rejected it.');
+      setPanicSent(false);
+      setPanicHolding(false);
+      return;
     }
 
     setTimeout(() => {

@@ -1,52 +1,60 @@
-version: '3.8'
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 services:
-  # ─── Infrastructure ────────────────────────────────────────────────────────
   postgres:
     image: postgis/postgis:16-3.4
     container_name: cewers-postgres-prod
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cewers_secret}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-bescewers}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-bescewers}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+    logging: *default-logging
 
   redis:
     image: redis:7-alpine
     container_name: cewers-redis-prod
     restart: always
+    command: redis-server --appendonly yes
     volumes:
       - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+    logging: *default-logging
 
   minio:
     image: minio/minio:latest
     container_name: cewers-minio-prod
     restart: always
-    command: server /data --console-address ":9001"
+    command: server /data
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-cewers_minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-cewers_minio_secret}
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
     volumes:
       - miniodata:/data
+    ports:
+      - "${MINIO_BIND:-127.0.0.1}:${MINIO_PROXY_PORT:-19000}:9000"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+    logging: *default-logging
 
-  # ─── Application Services ──────────────────────────────────────────────────
   api:
     build:
       context: .
@@ -56,20 +64,68 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
+      minio:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-cewers_secret}@postgres:5432/${POSTGRES_DB:-bescewers}?schema=public
-      - REDIS_URL=redis://redis:6379
-      - S3_ENDPOINT=minio
-      - S3_PORT=9000
-      - S3_USE_SSL=false
-      - S3_ACCESS_KEY=${MINIO_ACCESS_KEY:-cewers_minio}
-      - S3_SECRET_KEY=${MINIO_SECRET_KEY:-cewers_minio_secret}
-      - S3_BUCKET=cewers-media
-      - JWT_SECRET=${JWT_SECRET:-super_secret_jwt_key}
-    ports:
-      - "4000:4000"
+      NODE_ENV: production
+      API_PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bescewers}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
+      CHANNEL_API_KEY: ${CHANNEL_API_KEY:?Set CHANNEL_API_KEY}
+      MEDIA_STORAGE_DRIVER: minio
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:?Set MEDIA_SIGNING_SECRET}
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-cewers-media}
+      MINIO_PUBLIC_ENDPOINT: ${CEWERS_DOMAIN:?Set CEWERS_DOMAIN}
+      MINIO_PUBLIC_PORT: 443
+      MINIO_PUBLIC_USE_SSL: "true"
+      PUBLIC_API_URL: https://${CEWERS_DOMAIN:?Set CEWERS_DOMAIN}/api
+      CORS_ORIGIN: https://${CEWERS_DOMAIN:?Set CEWERS_DOMAIN}
+      SOCKETIO_CORS_ORIGIN: https://${CEWERS_DOMAIN:?Set CEWERS_DOMAIN}
+      TRUST_PROXY: "true"
+    expose:
+      - "4000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/api/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+
+  gateway:
+    profiles: ["telecom"]
+    build:
+      context: .
+      target: ussd-runner
+    container_name: cewers-gateway-prod
+    restart: always
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      USSD_PORT: 4001
+      API_BASE_URL: http://api:4000
+      REDIS_URL: redis://redis:6379
+      CHANNEL_API_KEY: ${CHANNEL_API_KEY:?Set CHANNEL_API_KEY}
+      GATEWAY_CALLBACK_TOKEN: ${GATEWAY_CALLBACK_TOKEN:?Set GATEWAY_CALLBACK_TOKEN}
+      AT_USERNAME: ${AT_USERNAME:?Set AT_USERNAME}
+      AT_API_KEY: ${AT_API_KEY:?Set AT_API_KEY}
+      AT_SENDER_ID: ${AT_SENDER_ID:-}
+      TRUST_PROXY: "true"
+      ENABLE_USSD_SIMULATOR: "false"
+    expose:
+      - "4001"
+    logging: *default-logging
 
   console:
     build:
@@ -77,10 +133,37 @@ services:
       target: console-runner
     container_name: cewers-console-prod
     restart: always
+    depends_on:
+      api:
+        condition: service_healthy
+    expose:
+      - "80"
     ports:
-      - "80:80"
+      - "${CONSOLE_BIND:-127.0.0.1}:${CONSOLE_PORT:-4412}:80"
+    logging: *default-logging
+
+  https:
+    profiles: ["caddy"]
+    image: caddy:2-alpine
+    container_name: cewers-https-prod
+    restart: always
+    depends_on:
+      - console
+    environment:
+      CEWERS_DOMAIN: ${CEWERS_DOMAIN:?Set CEWERS_DOMAIN}
+      MINIO_BUCKET: ${MINIO_BUCKET:-cewers-media}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    logging: *default-logging
 
 volumes:
   pgdata:
   redisdata:
   miniodata:
+  caddydata:
+  caddyconfig:

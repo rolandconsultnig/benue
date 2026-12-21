@@ -1,0 +1,26 @@
+{$CEWERS_DOMAIN} {
+	encode zstd gzip
+
+	# Private MinIO objects are accepted here only with MinIO's own signed
+	# query parameters. Preserve the public host used in the signature.
+	handle /{$MINIO_BUCKET}/* {
+		reverse_proxy minio:9000 {
+			header_up Host {host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		reverse_proxy console:80
+	}
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	log {
+		output stdout
+		format console
+	}
+}

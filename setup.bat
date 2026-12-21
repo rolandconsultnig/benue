@@ -7,7 +7,11 @@ setlocal
 
 cd /d "%~dp0"
 set "PG_BIN=C:\Program Files\PostgreSQL\18\bin"
-set "PGPASSWORD=Samolan123"
+if not defined PGPASSWORD (
+    echo  [ERROR] Set PGPASSWORD to your local PostgreSQL password before running setup.
+    echo  Never save the password in this script or commit it to Git.
+    pause & exit /b 1
+)
 
 echo.
 echo  ============================================================
@@ -69,20 +73,24 @@ if errorlevel 1 (
     pause & exit /b 1
 )
 
-REM --- Seed the database ---
-echo  [7/7] Seeding database with Benue South data...
-call pnpm db:seed
-if errorlevel 1 ( echo  [ERROR] Seed failed. ^& pause ^& exit /b 1 )
+REM --- Optionally seed development data with a unique temporary password ---
+if defined SEED_USER_PASSWORD (
+    echo  [7/7] Seeding development data...
+    call pnpm db:seed
+    if errorlevel 1 ( echo  [ERROR] Seed failed. ^& pause ^& exit /b 1 )
+) else (
+    echo  [7/7] Skipping optional seed. Set SEED_USER_PASSWORD to enable it.
+)
 
 echo.
 echo  ============================================================
 echo   SETUP COMPLETE
 echo  ============================================================
 echo.
-echo   Database:    9 LGAs, ~92 wards, 15 SOPs, 6 demo users, 40 sample incidents
+echo   Reference and sample data are seeded only when SEED_USER_PASSWORD is set.
 echo   API (next):  run  dev.bat   then open http://localhost:4000
 echo.
-echo   Demo login:  phone +2348000000003  password cewers123  (Operator, Agatu)
+echo   Seeded staff must replace the temporary password at first sign-in.
 echo.
 pause
 endlocal

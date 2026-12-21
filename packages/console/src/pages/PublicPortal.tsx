@@ -1,934 +1,398 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  type LucideIcon,
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  Globe2,
+  Headphones,
+  Landmark,
+  LockKeyhole,
+  MapPin,
+  Menu,
+  MessageSquareText,
+  Phone,
+  Radio,
+  Route,
+  Scale,
+  Send,
+  ShieldCheck,
+  Smartphone,
+  Users,
+  Waves,
+  Wheat,
+  X,
+} from 'lucide-react';
 import { useAuthStore } from '../store/auth';
+import { LANGS, makeT, type Lang } from '../lib/i18n';
+import { useLgas, useWards } from '../api/hooks';
+import type { Lga } from '@cewers/shared';
+import './PublicPortal.css';
 
-interface LgaProfile {
+interface LgaEditorial {
   code: string;
-  name: string;
-  capital: string;
-  population: string;
-  wardsCount: number;
-  threatLevel: 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED';
   focus: string;
   threatDescription: string;
-  keyAssets: string[];
 }
+type LgaView = Lga & LgaEditorial;
 
-const ZONE_C_LGAS: LgaProfile[] = [
-  {
-    code: 'AGATU',
-    name: 'Agatu',
-    capital: 'Obagaji',
-    population: '165,000',
-    wardsCount: 10,
-    threatLevel: 'ORANGE',
-    focus: 'Riverine Borderlands & Transhumance Grazing Corridors',
-    threatDescription: 'High-density seasonal pastoral movement across the River Benue basin. Focus on pre-conflict grazing corridor de-escalation and riverine patrol.',
-    keyAssets: ['River Benue Waterway Outpost', 'Obagaji Forward Operating Base', 'Odugbeho Early Warning Node'],
-  },
-  {
-    code: 'APA',
-    name: 'Apa',
-    capital: 'Ugbokpo',
-    population: '130,000',
-    wardsCount: 11,
-    threatLevel: 'ORANGE',
-    focus: 'Forest Transit Routes & Border Surveillance',
-    threatDescription: 'Forest boundary monitoring linking with Nasarawa State. Rapid intelligence tracking on suspicious armed group movements.',
-    keyAssets: ['Ugbokpo Tactical Checkpoint', 'Ikobi Agro-Security Buffer', 'Apa Peace Committee Liaison'],
-  },
-  {
-    code: 'OTUKPO',
-    name: 'Otukpo',
-    capital: 'Otukpo',
-    population: '310,000',
-    wardsCount: 13,
-    threatLevel: 'YELLOW',
-    focus: 'Central C2 Command Nexus & Commercial Hub',
-    threatDescription: 'Regional nerve centre housing the CEWERS Central Command Facility, rail junction logistics, and multi-agency dispatch headquarters.',
-    keyAssets: ['CEWERS Central C2 Situation Room', 'NPF Area Command HQ', 'Otukpo General Hospital Emergency Unit'],
-  },
-  {
-    code: 'OGBADIBO',
-    name: 'Ogbadibo',
-    capital: 'Otukpa',
-    population: '175,000',
-    wardsCount: 13,
-    threatLevel: 'YELLOW',
-    focus: 'Interstate Highway Corridor & Boundary Gateway',
-    threatDescription: 'Surveillance of the critical 9th Mile-Makurdi arterial highway connecting South-East to North-Central Nigeria against highway robbery and transit crimes.',
-    keyAssets: ['Otukpa Highway Patrol Station', 'Orokam Border Checkpoint', 'Owukpa Mineral Area Patrol'],
-  },
-  {
-    code: 'OKPOKWU',
-    name: 'Okpokwu',
-    capital: 'Okpoga',
-    population: '220,000',
-    wardsCount: 12,
-    threatLevel: 'YELLOW',
-    focus: 'Agrarian Conflict Prevention & Inter-Communal Mediation',
-    threatDescription: 'Mediation of land-use disputes and communal boundaries in farming settlements with active Community Focal Points (CFPs).',
-    keyAssets: ['Okpoga Rapid Response Unit', 'Ichama Farm Buffer Zone', 'Ugbokolo Commercial Watch'],
-  },
-  {
-    code: 'ADO',
-    name: 'Ado',
-    capital: 'Igumale',
-    population: '240,000',
-    wardsCount: 10,
-    threatLevel: 'YELLOW',
-    focus: 'Southern Frontier & Cross-Border Buffer',
-    threatDescription: 'Extensive borderlands adjacent to Ebonyi & Cross River states. Early detection of border encroachment and communal tension.',
-    keyAssets: ['Igumale Border Patrol Station', 'Rima River Monitoring Station', 'Apa-Agila Forest Reserve Post'],
-  },
-  {
-    code: 'OJU',
-    name: 'Oju',
-    capital: 'Oju',
-    population: '215,000',
-    wardsCount: 11,
-    threatLevel: 'GREEN',
-    focus: 'Igede Agrarian Heartlands & Community Policing',
-    threatDescription: 'Traditional peace structures actively integrated into the digital alert ticker to prevent localized disputes from escalating.',
-    keyAssets: ['Oju Community Peace Hub', 'Ibilla Early Response Post', 'Oju Agro-Ranger Unit'],
-  },
-  {
-    code: 'OBI',
-    name: 'Obi',
-    capital: 'Obarike-Ito',
-    population: '120,000',
-    wardsCount: 12,
-    threatLevel: 'GREEN',
-    focus: 'Agrarian Settlement Early Warning Nodes',
-    threatDescription: 'High civic reporting density with community volunteer networks sending real-time crop encroachment indicators.',
-    keyAssets: ['Obarike-Ito Watch Centre', 'Ito Peace Council Secretariat', 'Ito-Adum Forestry Scout'],
-  },
-  {
-    code: 'OHIMINI',
-    name: 'Ohimini',
-    capital: 'Idekpa',
-    population: '95,000',
-    wardsCount: 10,
-    threatLevel: 'GREEN',
-    focus: 'Inland Peace Corridors & Grassroots Liaison',
-    threatDescription: 'Central interior peace corridor maintaining early warning linkage between Otukpo, Okpokwu, and Apa LGAs.',
-    keyAssets: ['Idekpa Civic Centre', 'Ochobo Early Warning Point', 'Onyagede Agro-Watch Unit'],
-  },
+const ZONE_C_LGAS: LgaEditorial[] = [
+  { code: 'AGATU', focus: 'Riverine borderlands and grazing corridors', threatDescription: 'Community reporting and early mediation support coordinated monitoring across riverine communities and grazing corridors.' },
+  { code: 'APA', focus: 'Forest transit routes and border surveillance', threatDescription: 'Community reports help operators verify suspicious movement and coordinate local response along border routes.' },
+  { code: 'OTUKPO', focus: 'Central coordination and commercial routes', threatDescription: 'The regional coordination function connects incident verification, agency dispatch and emergency support across Benue South.' },
+  { code: 'OGBADIBO', focus: 'Interstate highways and boundary gateways', threatDescription: 'Reports from transport corridors and boundary communities support patrol coordination and incident verification.' },
+  { code: 'OKPOKWU', focus: 'Farming communities and mediation', threatDescription: 'Community focal points help surface land-use disputes and communal tensions for early mediation.' },
+  { code: 'ADO', focus: 'Southern frontier and cross-border buffer', threatDescription: 'Local observers report encroachment, communal tension and unusual movement across border communities.' },
+  { code: 'OJU', focus: 'Agrarian communities and local peace networks', threatDescription: 'Traditional peace structures and community observers share reports for verification and coordinated local response.' },
+  { code: 'OBI', focus: 'Settlement-level early warning', threatDescription: 'Community volunteers report crop encroachment and other early indicators through accessible reporting channels.' },
+  { code: 'OHIMINI', focus: 'Inland peace corridors and grassroots liaison', threatDescription: 'Local early-warning links connect Ohimini communities with coordination teams across Benue South.' },
 ];
 
-const CRITICAL_SITUATIONS = [
-  {
-    icon: '🌾',
-    title: 'Transhumance & Crop Encroachment Early Warning',
-    badge: 'HIGH IMPACT',
-    badgeColor: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    desc: 'Monitoring seasonal pastoral migration corridors across Agatu, Apa, and Gwer West borders. Real-time satellite & drone reconnaissance detects unscheduled cattle movements before farm destruction occurs.',
-    actions: ['Automated alert dispatches to Agro-Rangers', 'Traditional leader rapid mediation protocols', 'Buffer-zone GPS geofencing'],
-  },
-  {
-    icon: '🛡️',
-    title: 'Armed Group Incursion & Forest Surveillance',
-    badge: 'PRIORITY 1',
-    badgeColor: 'text-red-400 border-red-500/30 bg-red-500/10',
-    desc: 'Intercepting early indicators of suspicious armed assemblies in dense border forest reserves along the Benue-Nasarawa and Benue-Kogi boundaries.',
-    actions: ['Joint Military (OPWS) & Police QRF deployment', 'Community hotline verification within 3 minutes', 'Curfew & roadblock automated SOP triggers'],
-  },
-  {
-    icon: '🛣️',
-    title: 'Interstate Highway Corridor Security',
-    badge: 'CRITICAL ARTERY',
-    badgeColor: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    desc: 'Securing the strategic Otukpa-Otukpo-Aliade trunk highway and Otukpo-Ankpa axis against highway robbery, vehicle ambushes, and transit kidnapping.',
-    actions: ['24/7 motorized patrol telemetry', 'Distress beacon triggers via USSD/SMS', 'Emergency medical evacuation links'],
-  },
-  {
-    icon: '🌊',
-    title: 'River Benue Waterways & Riverine Defense',
-    badge: 'RIVERINE SECTOR',
-    badgeColor: 'text-blue-400 border-blue-500/30 bg-blue-500/10',
-    desc: 'Guarding riverine fishing settlements and ferry crossings in Agatu against water-borne incursions and illegal transport of arms.',
-    actions: ['Naval/Police boat dispatch coordination', 'River ward early observer networks', 'Night navigation monitoring'],
-  },
-  {
-    icon: '⚖️',
-    title: 'Communal Boundary Dispute De-escalation',
-    badge: 'PEACEBUILDING',
-    badgeColor: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    desc: 'Preventing flashpoints over farmland boundaries, chieftaincy disputes, and market ownership through structured Community Focal Points (CFPs).',
-    actions: ['Pre-conflict sentiment analysis', 'Traditional Council peace arbitration', 'Neutral buffer demarcation'],
-  },
-  {
-    icon: '📢',
-    title: 'Rumour Verification & Counter-Disinformation',
-    badge: 'INFO-OPS',
-    badgeColor: 'text-purple-400 border-purple-500/30 bg-purple-500/10',
-    desc: 'Rapid debunking of fabricated social media panic posts, fake attack alerts, and inflammatory rhetoric that incite retaliatory violence.',
-    actions: ['AI credibility scoring (A to D)', 'Verified SMS broadcast alerts', 'Public radio broadcast sync in 4 languages'],
-  },
+type Icon = LucideIcon;
+
+const CRITICAL_SITUATIONS: { icon: Icon; title: string; badge: string; desc: string; actions: string[] }[] = [
+  { icon: Wheat, title: 'Crop encroachment and grazing disputes', badge: 'Prevention', desc: 'Community reports and field verification help identify unscheduled cattle movement before farmland damage escalates into violence.', actions: ['Agro-Ranger alerts', 'Traditional leader mediation', 'Buffer-zone monitoring'] },
+  { icon: ShieldCheck, title: 'Armed movement and forest surveillance', badge: 'Priority response', desc: 'Early indicators from border communities are verified and routed to the appropriate security agencies for coordinated action.', actions: ['Joint agency dispatch', 'Rapid community verification', 'Escalation protocols'] },
+  { icon: Route, title: 'Highway and transit safety', badge: 'Transport corridors', desc: 'Reports along the Otukpa–Otukpo–Aliade corridor support patrol coordination and faster assistance for travellers.', actions: ['Patrol coordination', 'USSD and SMS distress reports', 'Medical evacuation links'] },
+  { icon: Waves, title: 'River Benue and riverine communities', badge: 'Waterways', desc: 'Local observer networks help identify water-borne incursions and suspicious transport around ferry crossings and fishing settlements.', actions: ['Boat dispatch coordination', 'River ward observers', 'Navigation monitoring'] },
+  { icon: Scale, title: 'Communal boundary disputes', badge: 'Peacebuilding', desc: 'Community focal points bring land, chieftaincy, and market disputes into structured mediation before positions harden.', actions: ['Early sentiment reporting', 'Council arbitration', 'Neutral demarcation'] },
+  { icon: Radio, title: 'Rumour verification', badge: 'Trusted information', desc: 'Reports of inflammatory or fabricated alerts are checked before verified updates are shared through community channels.', actions: ['Source verification', 'Verified SMS updates', 'Local radio coordination'] },
 ];
+
+const LANG_STORAGE_KEY = 'cewers_portal_lang';
+const API_BASE = import.meta.env.VITE_API_URL || '';
+
+function Brand({ light = false }: { light?: boolean }) {
+  return (
+    <Link to="/" className="portal-brand" aria-label="CEWERS home">
+      <span className="portal-brand-mark"><ShieldCheck size={23} strokeWidth={1.8} /></span>
+      <span>
+        <span className={`portal-brand-name ${light ? 'text-white' : ''}`}>CEWERS</span>
+        <span className={`portal-brand-subtitle ${light ? 'text-white/60' : ''}`}>Benue South · Zone C</span>
+      </span>
+    </Link>
+  );
+}
 
 export default function PublicPortal() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const [selectedLga, setSelectedLga] = useState<LgaProfile | null>(null);
+  const { data: lgas, isLoading: lgasLoading, isError: lgasError } = useLgas();
+  const zoneCLgas = useMemo<LgaView[]>(() => (lgas ?? []).flatMap((lga) => {
+    const editorial = ZONE_C_LGAS.find((item) => item.code === lga.code);
+    return editorial ? [{ ...lga, ...editorial }] : [];
+  }), [lgas]);
+  const [selectedLga, setSelectedLga] = useState<LgaView | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [reportError, setReportError] = useState('');
-
   const [category, setCategory] = useState('SUSPICIOUS_GATHERING');
   const [description, setDescription] = useState('');
   const [lgaCode, setLgaCode] = useState('OTUKPO');
+  const [wardId, setWardId] = useState('');
+  const { data: wards, isLoading: wardsLoading } = useWards(lgaCode);
   const [phone, setPhone] = useState('');
+  const [lang, setLang] = useState<Lang>(() => localStorage.getItem(LANG_STORAGE_KEY) === 'id' ? 'id' : 'en');
+
+  useEffect(() => {
+    localStorage.setItem(LANG_STORAGE_KEY, lang);
+    document.documentElement.lang = lang === 'id' ? 'idom' : 'en';
+  }, [lang]);
+
+  useEffect(() => {
+    const modalOpen = Boolean(selectedLga || reportModalOpen || mobileMenuOpen);
+    if (!modalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedLga(null);
+        setReportModalOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selectedLga, reportModalOpen, mobileMenuOpen]);
+
+  const t = useMemo(() => makeT(lang), [lang]);
+
+  const openReport = (code?: string) => {
+    if (code) setLgaCode(code);
+    setWardId('');
+    setSelectedLga(null);
+    setMobileMenuOpen(false);
+    setReportModalOpen(true);
+  };
 
   const handleCitizenSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setReportSubmitting(true);
     setReportError('');
     try {
-      const lga = ZONE_C_LGAS.find((l) => l.code === lgaCode);
-      const res = await fetch('/api/channels/incident', {
+      const lga = zoneCLgas.find((item) => item.code === lgaCode);
+      if (!lga || !wardId) throw new Error('Select the LGA and ward where the incident occurred.');
+      const res = await fetch(`${API_BASE}/api/channels/public/incident`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category,
-          description: `[${lga?.name || 'Zone C'}] ${description}`,
-          lng: 8.05,
-          lat: 7.2,
-          channel: 'APP',
+          description: description.trim(),
+          lgaId: lga.id,
+          wardId,
           reporterPhone: phone || undefined,
-          priorityHint: 'P2',
         }),
       });
-
-      if (!res.ok) throw new Error('Failed to submit report. Please call 112 directly.');
+      if (!res.ok) throw new Error('We could not send your report. Please call 112 for immediate assistance.');
       const data = await res.json();
-      setReportSuccess(data.reference || 'CEW-2026-CONFIRMED');
+      setReportSuccess(data.reference);
       setDescription('');
+      setWardId('');
       setPhone('');
     } catch (err: any) {
-      setReportError(err.message || 'Error communicating with C2 dispatch.');
+      setReportError(err.message || 'We could not reach the incident desk. Please call 112.');
     } finally {
       setReportSubmitting(false);
     }
   };
 
+  const closeReport = () => {
+    setReportModalOpen(false);
+    setReportSuccess(null);
+    setReportError('');
+  };
+
   return (
-    <div className="min-h-screen bg-[#070B12] text-slate-100 font-sans selection:bg-orange-500 selection:text-white relative overflow-x-hidden">
-      {/* Ambient background tactical glow */}
-      <div className="fixed top-0 left-1/4 w-[600px] h-[600px] bg-orange-600/10 rounded-full blur-[140px] pointer-events-none -z-10" />
-      <div className="fixed bottom-1/4 right-1/4 w-[700px] h-[700px] bg-emerald-600/10 rounded-full blur-[160px] pointer-events-none -z-10" />
+    <div className="portal-page">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
 
-      {/* Cyber Grid background */}
-      <div
-        className="fixed inset-0 opacity-[0.07] pointer-events-none -z-10"
-        style={{
-          backgroundImage:
-            'linear-gradient(rgba(148, 163, 184, 0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, 0.15) 1px, transparent 1px)',
-          backgroundSize: '40px 40px',
-        }}
-      />
-
-      {/* Top Telemetry Classification Ribbon */}
-      <div className="bg-slate-950/90 border-b border-slate-800/80 px-4 py-1.5 text-[11px] font-mono flex items-center justify-between text-slate-400">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-orange-400">
-            <span className="w-2 h-2 rounded-full bg-orange-500 animate-ping" />
-            LIVE C2 TELEMETRY FEED
-          </span>
-          <span className="hidden sm:inline text-slate-600">|</span>
-          <span className="hidden sm:inline text-slate-300">BENUE STATE HOMELAND SECURITY • ZONE C OPERATIONAL SECTOR</span>
-        </div>
-        <div className="flex items-center gap-4">
-          <span className="text-emerald-400">DEFCON 4 • ELEVATED READINESS</span>
-          <span className="hidden md:inline text-slate-500">WAT: {new Date().toLocaleDateString('en-GB')}</span>
+      <div className="portal-notice">
+        <div className="portal-container flex items-center justify-between gap-4">
+          <span>Benue State Government · Public safety service</span>
+          <a href="tel:112"><Phone size={13} /> Emergencies: call 112</a>
         </div>
       </div>
 
-      {/* Navigation Header */}
-      <header className="sticky top-0 z-40 bg-slate-900/80 backdrop-blur-md border-b border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-orange-600 via-amber-500 to-emerald-600 flex items-center justify-center text-xl shadow-lg shadow-orange-500/20 ring-1 ring-white/20">
-              🛡️
-            </div>
-            <div>
-              <div className="font-extrabold text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
-                CEWERS <span className="text-orange-400 font-mono text-xs px-1.5 py-0.5 rounded bg-orange-500/10 border border-orange-500/20">ZONE C</span>
-              </div>
-              <p className="text-[10px] text-slate-400 font-mono hidden sm:block">
-                Conflict Early Warning & Early Response System
-              </p>
-            </div>
-          </div>
-
-          <nav className="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-300">
-            <a href="#zone-c" className="hover:text-orange-400 transition-colors">Strategic Overview</a>
-            <a href="#lgas" className="hover:text-orange-400 transition-colors">9 LGAs Matrix</a>
-            <a href="#situations" className="hover:text-orange-400 transition-colors">Critical Flashpoints</a>
-            <a href="#channels" className="hover:text-orange-400 transition-colors">Public Reporting</a>
-            <a href="#architecture" className="hover:text-orange-400 transition-colors">Security Agencies</a>
+      <header className="portal-header">
+        <div className="portal-container portal-header-inner">
+          <Brand />
+          <nav className="portal-nav" aria-label="Main navigation">
+            <a href="#zone-c">About</a>
+            <a href="#lgas">Local areas</a>
+            <a href="#situations">What we monitor</a>
+            <a href="#channels">Ways to report</a>
           </nav>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setReportModalOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-orange-600/20 hover:bg-orange-600/30 text-orange-400 border border-orange-500/40 text-xs font-bold font-mono tracking-wider flex items-center gap-1.5 transition-all shadow-sm"
-            >
-              <span>🚨</span>
-              <span>REPORT INCIDENT</span>
+          <div className="portal-header-actions">
+            <div className="portal-language" role="group" aria-label="Language">
+              {LANGS.map((item) => (
+                <button key={item.code} onClick={() => setLang(item.code)} aria-pressed={lang === item.code} title={item.label}>
+                  {item.short}
+                </button>
+              ))}
+            </div>
+            <Link to={isAuthenticated ? '/app' : '/login'} className="portal-login">
+              {isAuthenticated ? 'Open console' : 'Operator sign in'} <ArrowRight size={15} />
+            </Link>
+            <button onClick={() => openReport()} className="portal-report-button"><AlertTriangle size={16} /> Report an incident</button>
+            <button className="portal-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-expanded={mobileMenuOpen} aria-label="Toggle navigation">
+              {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
-
-            {isAuthenticated ? (
-              <Link
-                to="/app"
-                className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white text-xs font-bold tracking-wider font-mono shadow-md shadow-orange-500/20 flex items-center gap-1.5 transition-all"
-              >
-                <span>C2 PORTAL</span>
-                <span>→</span>
-              </Link>
-            ) : (
-              <Link
-                to="/login"
-                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold tracking-wider font-mono flex items-center gap-1.5 transition-all"
-              >
-                <span>OPERATOR LOGIN</span>
-                <span>→</span>
-              </Link>
-            )}
           </div>
         </div>
+        {mobileMenuOpen && (
+          <nav className="portal-mobile-nav" aria-label="Mobile navigation">
+            <a href="#zone-c" onClick={() => setMobileMenuOpen(false)}>About CEWERS</a>
+            <a href="#lgas" onClick={() => setMobileMenuOpen(false)}>Local government areas</a>
+            <a href="#situations" onClick={() => setMobileMenuOpen(false)}>What we monitor</a>
+            <a href="#channels" onClick={() => setMobileMenuOpen(false)}>Ways to report</a>
+            <Link to={isAuthenticated ? '/app' : '/login'}>{isAuthenticated ? 'Open operations console' : 'Operator sign in'}</Link>
+            <button onClick={() => openReport()}>Report an incident <ArrowRight size={16} /></button>
+          </nav>
+        )}
       </header>
 
-      {/* Hero Section */}
-      <section className="relative pt-12 pb-16 md:pt-20 md:pb-24 overflow-hidden border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            
-            {/* Left Hero Content */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-orange-500/30 text-orange-400 text-xs font-mono">
-                <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
-                BENUE STATE HOMELAND SECURITY COMMAND • ZONE C SECTOR
+      <main id="main-content">
+        <section className="portal-hero">
+          <div className="portal-container portal-hero-grid">
+            <div className="portal-hero-copy">
+              <div className="portal-location"><MapPin size={15} /> Serving all nine LGAs of Benue South</div>
+              <h1>Early warning.<br />A coordinated response<br /><em>for Benue South.</em></h1>
+              <p>{t('hero.lead')}</p>
+              <div className="portal-hero-actions">
+                <button onClick={() => openReport()} className="portal-primary-action">Report an incident <ArrowRight size={18} /></button>
+                <a href="#channels" className="portal-text-action">See how reporting works <ChevronRight size={17} /></a>
               </div>
+              <div className="portal-assurance"><LockKeyhole size={15} /><span>Anonymous reports are accepted. You do not need internet access to report by USSD.</span></div>
+            </div>
 
-              <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-tight">
-                Real-Time Conflict Early Warning & Rapid Response Across <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-emerald-400">Benue South</span>
-              </h1>
-
-              <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                CEWERS is the unified multi-agency situational command platform protecting lives, farmland, and critical transportation arteries across all <strong>9 Local Government Areas</strong> of Zone C through sensor intelligence, grassroots early warning indicators, and sub-5-minute emergency response dispatch.
-              </p>
-
-              {/* Public Hotline Strip */}
-              <div className="p-4 rounded-xl glass-card border-slate-800 bg-slate-900/90 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-                <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800">
-                  <div className="text-[10px] font-mono uppercase text-slate-400">📱 Free USSD Code</div>
-                  <div className="text-sm font-bold font-mono text-orange-400 mt-0.5">*937*100#</div>
-                  <div className="text-[9px] text-slate-500">Any Basic Phone</div>
-                </div>
-
-                <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800">
-                  <div className="text-[10px] font-mono uppercase text-slate-400">✉️ SMS Keyword</div>
-                  <div className="text-sm font-bold font-mono text-emerald-400 mt-0.5">20379</div>
-                  <div className="text-[9px] text-slate-500">CEW &lt;Report&gt;</div>
-                </div>
-
-                <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800">
-                  <div className="text-[10px] font-mono uppercase text-slate-400">📞 Emergency Voice</div>
-                  <div className="text-sm font-bold font-mono text-cyan-400 mt-0.5">112 / +234 CEW</div>
-                  <div className="text-[9px] text-slate-500">Toll-Free 24/7</div>
-                </div>
-
-                <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800">
-                  <div className="text-[10px] font-mono uppercase text-slate-400">🛡️ Active Force</div>
-                  <div className="text-sm font-bold font-mono text-amber-400 mt-0.5">92 Wards</div>
-                  <div className="text-[9px] text-slate-500">100% Coverage</div>
-                </div>
+            <aside className="portal-help-panel" aria-label="Immediate help">
+              <div className="portal-help-heading">
+                <span className="portal-help-icon"><Headphones size={23} /></span>
+                <div><span>Need help right now?</span><h2>Talk to the incident desk.</h2></div>
               </div>
+              <a href="tel:112" className="portal-emergency-number"><span>Emergency hotline</span><strong>112</strong><span>Free to call · available 24/7</span></a>
+              <div className="portal-help-methods">
+                <button onClick={() => openReport()}><Send size={18} /><span><strong>Report online</strong><small>Send details securely to the response team</small></span><ChevronRight size={17} /></button>
+                <div><Smartphone size={18} /><span><strong>Dial *937*100#</strong><small>Works on basic phones without mobile data</small></span></div>
+                <div><MessageSquareText size={18} /><span><strong>Text 20379</strong><small>Start your message with CEW</small></span></div>
+              </div>
+              <p><ShieldCheck size={14} /> Reports are reviewed by trained operators.</p>
+            </aside>
+          </div>
+        </section>
 
-              {/* CTA Buttons */}
-              <div className="flex flex-wrap gap-3 pt-2">
-                <button
-                  onClick={() => setReportModalOpen(true)}
-                  className="btn-primary py-3 px-6 text-xs sm:text-sm font-bold font-mono flex items-center gap-2 shadow-lg shadow-orange-500/25"
-                >
-                  <span>🚨</span>
-                  <span>SUBMIT CITIZEN REPORT (ANONYMOUS)</span>
+        <section className="portal-service-strip" aria-label="Service coverage">
+          <div className="portal-container">
+            <div><strong>{lgas?.length ?? '—'}</strong><span>Local Government Areas</span></div>
+            <div><strong>{lgas ? lgas.reduce((sum, lga) => sum + lga.wardCount, 0) : '—'}</strong><span>wards covered</span></div>
+            <div><strong>24/7</strong><span>incident desk coverage</span></div>
+            <div><strong>{LANGS.length}</strong><span>reporting languages</span></div>
+          </div>
+        </section>
+
+        <section id="zone-c" className="portal-section portal-about">
+          <div className="portal-container portal-section-grid">
+            <div>
+              <span className="portal-section-label">Why CEWERS exists</span>
+              <h2>Local knowledge, connected to a coordinated response.</h2>
+            </div>
+            <div className="portal-about-content">
+              <p className="portal-lead">{t('sec1.sub')}</p>
+              <div className="portal-about-rows">
+                <div><Wheat size={22} /><span><strong>Protect farming communities</strong><p>Early reports help prevent disputes over crops, grazing routes, and land from escalating.</p></span></div>
+                <div><Route size={22} /><span><strong>Keep vital routes safer</strong><p>Verified information supports patrols and assistance along major roads and river crossings.</p></span></div>
+                <div><Users size={22} /><span><strong>Put communities at the centre</strong><p>Local observers, traditional leaders, responders, and agencies work from the same verified picture.</p></span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="lgas" className="portal-section portal-lgas">
+          <div className="portal-container">
+            <div className="portal-section-heading">
+              <div><span className="portal-section-label">Coverage near you</span><h2>Find your Local Government Area</h2></div>
+              <p>Select an area to see its local focus and response resources.</p>
+            </div>
+            <div className="portal-lga-list">
+              {zoneCLgas.map((lga) => (
+                <button key={lga.code} onClick={() => setSelectedLga(lga)} className="portal-lga-item">
+                  <span className="portal-lga-top"><span className={`portal-status-dot ${lga.currentAlertLevel.toLowerCase()}`} />{lga.currentAlertLevel === 'GREEN' ? 'Routine monitoring' : lga.currentAlertLevel === 'YELLOW' ? 'Active monitoring' : 'Priority attention'}</span>
+                  <strong>{lga.name}</strong>
+                  <span className="portal-lga-capital">{lga.capital} · {lga.wardCount} wards</span>
+                  <span className="portal-lga-focus">{lga.focus}</span>
+                  <span className="portal-lga-link">View local profile <ArrowRight size={15} /></span>
                 </button>
-                <a
-                  href="#lgas"
-                  className="px-5 py-3 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm font-bold font-mono flex items-center gap-2 transition-all"
-                >
-                  <span>EXPLORE 9 LGAs</span>
-                  <span>↓</span>
-                </a>
-              </div>
-            </div>
-
-            {/* Right Hero: Live Zone C Situation HUD */}
-            <div className="lg:col-span-5">
-              <div className="glass-card p-6 border-slate-800 bg-slate-900/95 shadow-2xl relative">
-                <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 font-mono flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      Zone C Force Readiness HUD
-                    </h3>
-                    <p className="text-[10px] text-slate-400 font-mono">Otukpo Main C2 Operations Centre</p>
-                  </div>
-                  <span className="text-[10px] font-mono text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded border border-orange-500/20">
-                    STATUS: SECURE
-                  </span>
-                </div>
-
-                {/* Tactical Stats Grid */}
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                  <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                    <div className="text-[10px] font-mono text-slate-400 uppercase">Registered LGAs</div>
-                    <div className="text-2xl font-bold font-mono text-white mt-1">9 <span className="text-xs text-emerald-400">/ 9 Active</span></div>
-                    <div className="text-[10px] text-slate-500 mt-1">Ado to Otukpo</div>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                    <div className="text-[10px] font-mono text-slate-400 uppercase">EWI Sensor Nodes</div>
-                    <div className="text-2xl font-bold font-mono text-orange-400 mt-1">92 <span className="text-xs text-slate-400">Wards</span></div>
-                    <div className="text-[10px] text-slate-500 mt-1">Live Grassroots Stream</div>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                    <div className="text-[10px] font-mono text-slate-400 uppercase">Avg Response Time</div>
-                    <div className="text-2xl font-bold font-mono text-emerald-400 mt-1">4.2 <span className="text-xs text-slate-400">Mins</span></div>
-                    <div className="text-[10px] text-slate-500 mt-1">QRF Dispatch Protocol</div>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                    <div className="text-[10px] font-mono text-slate-400 uppercase">Standard SOPs</div>
-                    <div className="text-2xl font-bold font-mono text-cyan-400 mt-1">15 <span className="text-xs text-slate-400">Playbooks</span></div>
-                    <div className="text-[10px] text-slate-500 mt-1">Automated Triggers</div>
-                  </div>
-                </div>
-
-                {/* Priority Flashpoints Barometer */}
-                <div className="space-y-2">
-                  <div className="text-[10px] font-mono text-slate-400 uppercase flex justify-between">
-                    <span>Critical Sector Readiness</span>
-                    <span className="text-orange-400">89.4% Operational</span>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-orange-500 w-[89%]" />
-                  </div>
-                  <div className="flex justify-between text-[9px] font-mono text-slate-500">
-                    <span>Agatu / Apa (Riverine/Forest)</span>
-                    <span>Otukpo / Ogbadibo (Transit)</span>
-                    <span>Oju / Obi / Ado (Borderlands)</span>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-800 text-center">
-                  <Link
-                    to="/login"
-                    className="text-xs text-orange-400 hover:text-orange-300 font-mono font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <span>ACCESS RESTRICTED COMMAND CONSOLE</span>
-                    <span>→</span>
-                  </Link>
-                </div>
-              </div>
+              ))}
+              {lgasLoading && <p>Loading local area information…</p>}
+              {lgasError && <p>Local area information is temporarily unavailable. You can still call 112 for help.</p>}
             </div>
           </div>
+        </section>
+
+        <section id="situations" className="portal-section portal-situations">
+          <div className="portal-container">
+            <div className="portal-section-heading portal-section-heading-dark">
+              <div><span className="portal-section-label">From signal to action</span><h2>What we help communities monitor</h2></div>
+              <p>Reports are assessed by people, verified where possible, and routed to the right response partners.</p>
+            </div>
+            <div className="portal-situation-list">
+              {CRITICAL_SITUATIONS.map((situation) => {
+                const SituationIcon = situation.icon;
+                return (
+                  <article key={situation.title} className="portal-situation-item">
+                    <div className="portal-situation-title"><SituationIcon size={22} /><span>{situation.badge}</span></div>
+                    <h3>{situation.title}</h3>
+                    <p>{situation.desc}</p>
+                    <ul>{situation.actions.map((action) => <li key={action}><Check size={14} />{action}</li>)}</ul>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section id="channels" className="portal-section portal-channels">
+          <div className="portal-container">
+            <div className="portal-section-heading">
+              <div><span className="portal-section-label">Choose what works for you</span><h2>Four simple ways to report</h2></div>
+              <p>You can ask for help with a smartphone, a basic phone, or no internet connection.</p>
+            </div>
+            <div className="portal-channel-list">
+              <div><Smartphone size={25} /><span>USSD</span><h3>*937*100#</h3><p>Dial the code and follow the menu. No mobile data required.</p></div>
+              <div><MessageSquareText size={25} /><span>SMS</span><h3>20379</h3><p>Text CEW, the incident type, location, and what you observed.</p></div>
+              <div><Phone size={25} /><span>Phone</span><h3>112</h3><p>Speak directly with the incident desk at any time, day or night.</p></div>
+              <div><Globe2 size={25} /><span>Online</span><h3>Secure form</h3><p>Send a detailed report online, with the option to remain anonymous.</p><button onClick={() => openReport()}>Open reporting form <ArrowRight size={15} /></button></div>
+            </div>
+            <div className="portal-report-guidance"><CircleHelp size={20} /><p><strong>Not sure what to include?</strong> Tell us where it happened, when you saw it, and what is happening now. Do not put yourself in danger to gather information.</p></div>
+          </div>
+        </section>
+
+        <section className="portal-partners" id="architecture">
+          <div className="portal-container portal-partners-inner">
+            <div><Landmark size={25} /><span><strong>One coordinated network</strong><p>Response partners share verified information and clear handovers.</p></span></div>
+            <ul><li>Nigeria Police Force</li><li>Operation Whirl Stroke</li><li>NSCDC Agro-Rangers</li><li>Benue SEMA</li><li>Community Watch</li></ul>
+          </div>
+        </section>
+
+        <section className="portal-closing">
+          <div className="portal-container portal-closing-inner">
+            <div><span>Your report can help protect someone else.</span><h2>See something? Say something.</h2></div>
+            <button onClick={() => openReport()}>Report an incident <ArrowRight size={18} /></button>
+          </div>
+        </section>
+      </main>
+
+      <footer className="portal-footer">
+        <div className="portal-container portal-footer-grid">
+          <div><Brand light /><p>Conflict Early Warning and Early Response System.<br />Serving communities across Benue South.</p></div>
+          <div><strong>Public information</strong><a href="#zone-c">About CEWERS</a><a href="#lgas">Local areas</a><a href="#channels">Ways to report</a></div>
+          <div><strong>Get help</strong><a href="tel:112">Emergency: 112</a><button onClick={() => openReport()}>Report online</button><Link to="/login">Operator sign in</Link></div>
         </div>
-      </section>
-
-      {/* Strategic Geography Overview */}
-      <section id="zone-c" className="py-16 bg-slate-950/50 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto text-center space-y-3 mb-12">
-            <div className="text-xs font-mono text-orange-400 uppercase tracking-wider">Geopolitical Heartland</div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Strategic Geography of Benue State Zone C</h2>
-            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-              Benue South (Zone C) comprises the 9 Idoma and Igede speaking local governments, serving as the essential economic bridge and food security artery connecting the agricultural savannah of North-Central Nigeria to the southeastern and southern trading hubs.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/70 hover:border-slate-700 transition-all">
-              <div className="text-3xl mb-3">🌾</div>
-              <h3 className="text-base font-bold text-white mb-2">Agricultural Food Basket</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Zone C accounts for extensive yam, cassava, rice, and grain production. Protecting these rural farming settlements against cattle grazing encroachment and seasonal harvest raids preserves food security across Nigeria.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/70 hover:border-slate-700 transition-all">
-              <div className="text-3xl mb-3">🛣️</div>
-              <h3 className="text-base font-bold text-white mb-2">Interstate Transit Highway</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                The Makurdi-Otukpo-Enugu federal highway traverses Zone C, handling thousands of haulage vehicles daily. CEWERS maintains 24/7 telemetry monitoring to prevent ambushes, kidnapping, and highway banditry.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/70 hover:border-slate-700 transition-all">
-              <div className="text-3xl mb-3">🌊</div>
-              <h3 className="text-base font-bold text-white mb-2">River Benue & Borderlands</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Bordered by Nasarawa State to the north, Kogi State to the west, and Enugu/Ebonyi/Cross River states to the south. The River Benue basin in Agatu is monitored against armed riverine incursions.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 9 Local Government Areas Showcase */}
-      <section id="lgas" className="py-16 md:py-20 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-10">
-            <div>
-              <div className="text-xs font-mono text-orange-400 uppercase tracking-wider">Jurisdictional Matrix</div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">The 9 LGAs of Benue South</h2>
-              <p className="text-slate-400 text-xs sm:text-sm mt-1">Click any Local Government Area to inspect critical flashpoints and stationed resources.</p>
-            </div>
-            <div className="mt-4 md:mt-0 text-xs font-mono text-slate-500">
-              Total 92 Wards Monitored 24/7
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {ZONE_C_LGAS.map((lga) => {
-              const threatColors = {
-                GREEN: 'border-emerald-500/30 text-emerald-400 bg-emerald-500/10',
-                YELLOW: 'border-amber-500/30 text-amber-400 bg-amber-500/10',
-                ORANGE: 'border-orange-500/30 text-orange-400 bg-orange-500/10',
-                RED: 'border-red-500/30 text-red-400 bg-red-500/10',
-              };
-
-              return (
-                <div
-                  key={lga.code}
-                  onClick={() => setSelectedLga(lga)}
-                  className="p-5 rounded-xl glass-card border-slate-800 bg-slate-900/80 hover:bg-slate-850 hover:border-orange-500/40 cursor-pointer transition-all duration-200 group flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-mono font-bold text-slate-400 uppercase">{lga.capital} • HQ</span>
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${threatColors[lga.threatLevel]}`}>
-                        ● {lga.threatLevel}
-                      </span>
-                    </div>
-
-                    <h3 className="text-lg font-bold text-white group-hover:text-orange-400 transition-colors flex items-center justify-between">
-                      <span>{lga.name} LGA</span>
-                      <span className="text-xs font-mono text-slate-500">{lga.wardsCount} Wards</span>
-                    </h3>
-
-                    <p className="text-xs text-orange-300/90 font-medium mt-1 mb-2.5">
-                      {lga.focus}
-                    </p>
-
-                    <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                      {lga.threatDescription}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-500 group-hover:text-slate-300">
-                    <span>Est. Pop: {lga.population}</span>
-                    <span className="text-orange-400 font-bold group-hover:translate-x-1 transition-transform">Inspect →</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Critical Situations & Flashpoints */}
-      <section id="situations" className="py-16 md:py-20 bg-slate-950/60 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto text-center space-y-3 mb-12">
-            <div className="text-xs font-mono text-orange-400 uppercase tracking-wider">Tactical Surveillance</div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Critical Situations & Early Warning Protocols</h2>
-            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-              How the CEWERS platform actively detects, triages, and responds to high-consequence threats across Zone C before violence occurs.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {CRITICAL_SITUATIONS.map((sit, idx) => (
-              <div key={idx} className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/80 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-2xl">{sit.icon}</span>
-                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${sit.badgeColor}`}>
-                    {sit.badge}
-                  </span>
-                </div>
-
-                <h3 className="text-base font-bold text-white leading-snug">{sit.title}</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">{sit.desc}</p>
-
-                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                  <div className="text-[10px] font-mono text-slate-400 uppercase">Operational SOPs:</div>
-                  {sit.actions.map((act, i) => (
-                    <div key={i} className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                      <span className="text-emerald-400">✓</span>
-                      <span>{act}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Public Reporting Channels */}
-      <section id="channels" className="py-16 md:py-20 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto text-center space-y-3 mb-12">
-            <div className="text-xs font-mono text-orange-400 uppercase tracking-wider">Civic Access</div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">4 Ways Citizens Can Report an Incident</h2>
-            <p className="text-slate-400 text-xs sm:text-sm">
-              Accessible to every citizen across Benue South regardless of phone type, network provider, or internet connection.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {/* USSD */}
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/90 text-center space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-xl bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-2xl">
-                📱
-              </div>
-              <h3 className="text-sm font-bold text-white uppercase font-mono">1. USSD Shortcode</h3>
-              <div className="text-lg font-mono font-bold text-orange-400">*937*100#</div>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Dial on any feature phone with zero internet or data. Multi-language interactive menu in <strong>English, Idoma, Igede, and Hausa</strong>.
-              </p>
-            </div>
-
-            {/* SMS */}
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/90 text-center space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-2xl">
-                ✉️
-              </div>
-              <h3 className="text-sm font-bold text-white uppercase font-mono">2. SMS Shortcode</h3>
-              <div className="text-lg font-mono font-bold text-emerald-400">20379</div>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Send <code>CEW &lt;TYPE&gt; &lt;DETAILS&gt;</code> (e.g. <code>CEW KIDNAPPING Road near Otukpo</code>). Automated receipt & tracking reference issued immediately.
-              </p>
-            </div>
-
-            {/* Voice Emergency */}
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/90 text-center space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-2xl">
-                📞
-              </div>
-              <h3 className="text-sm font-bold text-white uppercase font-mono">3. 24/7 Hotline</h3>
-              <div className="text-lg font-mono font-bold text-cyan-400">112 / +234 CEW</div>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Direct voice connection to the Otukpo Situation Room dispatch operators for live audio emergency coordination and ambulance routing.
-              </p>
-            </div>
-
-            {/* Web Reporting */}
-            <div className="p-6 rounded-xl glass-card border-slate-800 bg-slate-900/90 text-center space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-2xl">
-                🌐
-              </div>
-              <h3 className="text-sm font-bold text-white uppercase font-mono">4. Direct Web Portal</h3>
-              <button
-                onClick={() => setReportModalOpen(true)}
-                className="w-full py-2 px-3 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-300 font-mono text-xs font-bold transition-all"
-              >
-                Launch Web Form ↗
-              </button>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Submit directly online with optional GPS pin and anonymity guarantee. 256-bit encrypted data protection.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Security Architecture & Agencies */}
-      <section id="architecture" className="py-16 bg-slate-950/60 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto text-center space-y-3 mb-12">
-            <div className="text-xs font-mono text-orange-400 uppercase tracking-wider">Multi-Agency Integration</div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Unified Command & Security Architecture</h2>
-            <p className="text-slate-400 text-xs sm:text-sm">
-              Coordinated operational dispatch connecting federal, state, and grassroots defense assets into one command umbrella.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-center">
-            {[
-              { code: 'NPF', name: 'Nigeria Police Force', role: 'Primary Law Enforcement & Patrol' },
-              { code: 'OPWS', name: 'Operation Whirl Stroke', role: 'Armed Kinetic Counter-Insurgency' },
-              { code: 'NSCDC', name: 'Agro-Rangers', role: 'Farm & Grazing Corridor Security' },
-              { code: 'DSS', name: 'State Security Services', role: 'Signals & Human Intelligence' },
-              { code: 'SEMA', name: 'Benue SEMA', role: 'Humanitarian & IDP Relief' },
-              { code: 'VIGILANTE', name: 'Community Watch', role: 'Grassroots Scouting & Wards' },
-            ].map((agency) => (
-              <div key={agency.code} className="p-4 rounded-xl glass-card border-slate-800 bg-slate-900/60">
-                <div className="w-10 h-10 mx-auto rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center font-mono font-bold text-xs text-orange-400 mb-2">
-                  {agency.code}
-                </div>
-                <div className="text-xs font-bold text-white">{agency.name}</div>
-                <div className="text-[10px] text-slate-400 mt-1">{agency.role}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="py-12 bg-[#04070D] border-t border-slate-800 text-slate-500 text-xs font-mono">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-base">
-              🛡️
-            </div>
-            <div>
-              <div className="text-slate-200 font-bold">BENUE STATE HOMELAND SECURITY (ZONE C)</div>
-              <div className="text-[10px] text-slate-500">Conflict Early Warning & Early Response System (CEWERS)</div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-6 text-[11px]">
-            <a href="#zone-c" className="hover:text-slate-300">Overview</a>
-            <a href="#lgas" className="hover:text-slate-300">9 LGAs</a>
-            <a href="#channels" className="hover:text-slate-300">Reporting</a>
-            <Link to="/login" className="text-orange-400 hover:text-orange-300 font-bold">C2 Situation Room →</Link>
-          </div>
-
-          <div className="text-center md:text-right text-[10px] text-slate-600">
-            © 2026 Benue State Government • All Rights Reserved
-            <br />
-            Confidentiality Guaranteed Under 256-Bit Public Safety Protocol
-          </div>
-        </div>
+        <div className="portal-container portal-footer-bottom"><span>© 2026 Benue State Government</span><span><Clock3 size={13} /> Incident desk available 24 hours</span></div>
       </footer>
 
-      {/* LGA Details Modal */}
       {selectedLga && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="glass-card max-w-lg w-full p-6 border-slate-700 bg-slate-900 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">📍</span>
-                <div>
-                  <h3 className="text-base font-bold text-white font-mono">{selectedLga.name} Local Government Area</h3>
-                  <p className="text-xs text-slate-400">Capital: {selectedLga.capital} • Benue South</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedLga(null)}
-                className="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold"
-              >
-                ✕
-              </button>
+        <div className="portal-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedLga(null); }}>
+          <section className="portal-modal" role="dialog" aria-modal="true" aria-labelledby="lga-modal-title">
+            <div className="portal-modal-header"><div><span>Local area profile</span><h2 id="lga-modal-title">{selectedLga.name} LGA</h2></div><button onClick={() => setSelectedLga(null)} aria-label="Close local area profile"><X size={20} /></button></div>
+            <div className="portal-modal-body">
+              <div className="portal-lga-facts"><div><span>Administrative centre</span><strong>{selectedLga.capital}</strong></div><div><span>Wards</span><strong>{selectedLga.wardCount}</strong></div><div><span>Estimated population</span><strong>{selectedLga.populationEstimate?.toLocaleString() ?? 'Not available'}</strong></div></div>
+              <div><span className="portal-field-label">Local response focus</span><p className="portal-focus-text">{selectedLga.focus}</p></div>
+              <div><span className="portal-field-label">Area overview</span><p>{selectedLga.threatDescription}</p></div>
+              <div><span className="portal-field-label">Current operational picture</span><ul className="portal-asset-list"><li><Radio size={14} />Alert level: {selectedLga.currentAlertLevel}</li><li><AlertTriangle size={14} />Open incidents: {selectedLga.openIncidentCount}</li></ul></div>
             </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-[10px] font-mono text-slate-500">Population</div>
-                  <div className="font-bold text-slate-200 mt-0.5">{selectedLga.population}</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-[10px] font-mono text-slate-500">Wards</div>
-                  <div className="font-bold text-slate-200 mt-0.5">{selectedLga.wardsCount} Wards</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-[10px] font-mono text-slate-500">Threat Level</div>
-                  <div className="font-bold text-orange-400 mt-0.5">{selectedLga.threatLevel}</div>
-                </div>
-              </div>
-
-              <div>
-                <div className="font-mono uppercase text-slate-400 font-bold mb-1">Strategic Security Focus</div>
-                <div className="p-2.5 rounded-lg bg-orange-500/10 border border-orange-500/20 text-orange-300 font-medium">
-                  {selectedLga.focus}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-mono uppercase text-slate-400 font-bold mb-1">Threat Profile & Surveillance Details</div>
-                <p className="text-slate-300 leading-relaxed bg-slate-950/60 p-3 rounded-lg border border-slate-800">
-                  {selectedLga.threatDescription}
-                </p>
-              </div>
-
-              <div>
-                <div className="font-mono uppercase text-slate-400 font-bold mb-1">Stationed Assets & Infrastructure</div>
-                <div className="space-y-1">
-                  {selectedLga.keyAssets.map((asset, i) => (
-                    <div key={i} className="flex items-center gap-2 text-slate-300 bg-slate-950/40 px-2.5 py-1.5 rounded border border-slate-800/60">
-                      <span className="text-emerald-400">🛡️</span>
-                      <span>{asset}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
-                onClick={() => {
-                  setLgaCode(selectedLga.code);
-                  setSelectedLga(null);
-                  setReportModalOpen(true);
-                }}
-                className="btn-primary py-2 px-4 text-xs font-mono font-bold"
-              >
-                Report in {selectedLga.name} →
-              </button>
-            </div>
-          </div>
+            <div className="portal-modal-footer"><button className="portal-secondary-button" onClick={() => setSelectedLga(null)}>Close</button><button className="portal-primary-action" onClick={() => openReport(selectedLga.code)}>Report in {selectedLga.name} <ArrowRight size={16} /></button></div>
+          </section>
         </div>
       )}
 
-      {/* Citizen Report Modal */}
       {reportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="glass-card max-w-lg w-full p-6 md:p-8 border-slate-700 bg-slate-900 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 mb-5 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">🚨</span>
-                <div>
-                  <h3 className="text-base font-bold text-white font-mono">Public Incident Submission</h3>
-                  <p className="text-[11px] text-slate-400">Directly relayed to Otukpo C2 Dispatch</p>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setReportModalOpen(false);
-                  setReportSuccess(null);
-                  setReportError('');
-                }}
-                className="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
+        <div className="portal-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeReport(); }}>
+          <section className="portal-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+            <div className="portal-modal-header"><div><span>Public incident report</span><h2 id="report-modal-title">Tell the response team what happened</h2></div><button onClick={closeReport} aria-label="Close incident report"><X size={20} /></button></div>
             {reportSuccess ? (
-              <div className="text-center py-6 space-y-4">
-                <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-3xl">
-                  ✓
-                </div>
-                <h4 className="text-lg font-bold text-white">Report Successfully Relayed</h4>
-                <p className="text-xs text-slate-300 max-w-sm mx-auto">
-                  Your incident alert has been registered and transmitted to the Zone C Command & Control Situation Room for immediate triage and dispatch.
-                </p>
-                <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 inline-block font-mono text-sm text-emerald-400 font-bold">
-                  Tracking Reference: {reportSuccess}
-                </div>
-                <div>
-                  <button
-                    onClick={() => {
-                      setReportSuccess(null);
-                      setReportModalOpen(false);
-                    }}
-                    className="btn-primary py-2 px-6 text-xs font-mono font-bold mt-2"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
+              <div className="portal-success"><CheckCircle2 size={42} /><h3>Your report has been sent</h3><p>The incident desk will review the information and begin the appropriate verification and response process.</p><div><span>Your tracking reference</span><strong>{reportSuccess}</strong></div><button className="portal-primary-action" onClick={closeReport}>Done</button></div>
             ) : (
-              <form onSubmit={handleCitizenSubmit} className="space-y-4 text-xs">
-                {reportError && (
-                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400">
-                    {reportError}
+              <form onSubmit={handleCitizenSubmit}>
+                <div className="portal-modal-body portal-form">
+                  {reportError && <div className="portal-form-error" role="alert"><AlertTriangle size={17} />{reportError}</div>}
+                  <div className="portal-form-grid">
+                    <label>Local Government Area<select value={lgaCode} onChange={(e) => { setLgaCode(e.target.value); setWardId(''); }} required>{zoneCLgas.map((lga) => <option key={lga.code} value={lga.code}>{lga.name} LGA</option>)}</select></label>
+                    <label>Ward<select value={wardId} onChange={(e) => setWardId(e.target.value)} required disabled={wardsLoading || !wards?.length}><option value="">{wardsLoading ? 'Loading wards…' : 'Select ward'}</option>{wards?.map((ward) => <option key={ward.id} value={ward.id}>{ward.name}</option>)}</select></label>
+                    <label>What are you reporting?<select value={category} onChange={(e) => setCategory(e.target.value)} required><option value="SUSPICIOUS_GATHERING">Suspicious gathering or movement</option><option value="ARMED_GROUP_MOVEMENT">Armed group movement</option><option value="CROP_DESTRUCTION">Crop destruction or grazing</option><option value="ATTACK_IN_PROGRESS">Attack in progress</option><option value="KIDNAPPING">Kidnapping or abduction</option><option value="HIGHWAY_ROBBERY">Highway robbery</option><option value="LAND_BOUNDARY_DISPUTE">Boundary or land dispute</option><option value="WEAPON_SIGHTING">Illegal weapon sighting</option><option value="RUMOUR_VERIFICATION">Rumour verification</option></select></label>
                   </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">Local Government Area</label>
-                    <select
-                      value={lgaCode}
-                      onChange={(e) => setLgaCode(e.target.value)}
-                      className="c2-input text-xs"
-                      required
-                    >
-                      {ZONE_C_LGAS.map((l) => (
-                        <option key={l.code} value={l.code}>
-                          {l.name} LGA
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">Incident Category</label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="c2-input text-xs"
-                      required
-                    >
-                      <option value="SUSPICIOUS_GATHERING">Suspicious Gathering / Movement</option>
-                      <option value="ARMED_GROUP_MOVEMENT">Armed Group Movement</option>
-                      <option value="CROP_DESTRUCTION">Crop Destruction / Grazing</option>
-                      <option value="ATTACK_IN_PROGRESS">Attack in Progress</option>
-                      <option value="KIDNAPPING">Kidnapping / Abduction</option>
-                      <option value="HIGHWAY_ROBBERY">Highway Robbery</option>
-                      <option value="LAND_BOUNDARY_DISPUTE">Boundary / Land Dispute</option>
-                      <option value="WEAPON_SIGHTING">Illegal Weapon Sighting</option>
-                      <option value="RUMOUR_VERIFICATION">Rumour Verification</option>
-                    </select>
-                  </div>
+                  <label>What happened, and where?<textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Include the village or landmark, time observed, and what you saw. Do not approach danger to gather details." required /></label>
+                  <label>Phone number <span>(optional)</span><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="For example, +234 800 000 0000" /><small><LockKeyhole size={13} /> Leave this blank to remain anonymous.</small></label>
+                  <p className="portal-form-help"><AlertTriangle size={15} /> If someone is in immediate danger, call 112 instead of waiting for an online response.</p>
                 </div>
-
-                <div>
-                  <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">
-                    Incident Description & Exact Location (Wards/Villages/Landmarks)
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Provide details: village name, time observed, estimated number of persons, direction of movement, casualties if any..."
-                    className="c2-input text-xs"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">
-                    Reporter Contact Phone (Optional - Leave blank for Anonymous)
-                  </label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+2348000000000 (Optional)"
-                    className="c2-input text-xs font-mono"
-                  />
-                  <span className="text-[10px] text-slate-500 mt-1 block">
-                    🔒 Protected under public safety anonymity protocol.
-                  </span>
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setReportModalOpen(false)}
-                    className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={reportSubmitting}
-                    className="btn-primary py-2 px-5 font-mono font-bold"
-                  >
-                    {reportSubmitting ? 'Relaying to C2 Dispatch...' : 'Submit to Situation Room →'}
-                  </button>
-                </div>
+                <div className="portal-modal-footer"><button type="button" className="portal-secondary-button" onClick={closeReport}>Cancel</button><button type="submit" className="portal-primary-action" disabled={reportSubmitting}>{reportSubmitting ? 'Sending report…' : 'Send secure report'} {!reportSubmitting && <ArrowRight size={16} />}</button></div>
               </form>
             )}
-          </div>
+          </section>
         </div>
       )}
     </div>

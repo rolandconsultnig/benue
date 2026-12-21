@@ -2,8 +2,10 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Lga, Ward, GeoPoint } from '@cewers/shared';
 import { LgasService } from './lgas.service';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('lgas')
+@Public()
 @Controller('lgas')
 export class LgasController {
   constructor(private readonly lgas: LgasService) {}

@@ -36,6 +36,8 @@ export class AlertsService {
 
   /** Recompute the risk score for a single ward from its active indicators. */
   async recomputeWard(wardId: string): Promise<AlertState | null> {
+    const ward = await this.prisma.ward.findUnique({ where: { id: wardId }, select: { lgaId: true } });
+    if (!ward) throw new NotFoundException('Ward not found');
     const indicators = await this.prisma.ewiIndicator.findMany({
       where: { wardId, isActive: true },
     });
@@ -98,6 +100,7 @@ export class AlertsService {
         score,
       };
       this.realtime.broadcast('alert.changed', event);
+      this.realtime.emit(`lga:${ward.lgaId}`, 'alert.changed', event);
       this.logger.warn(
         `⚠ Alert ${priorLevel} → ${level} (score ${score}) for ward ${wardId}`,
       );
@@ -123,7 +126,9 @@ export class AlertsService {
       create: { wardId, level, score: ALERT_LEVEL_SCORE[level].max, isOverridden: true, overrideReason: reason },
     });
 
-    this.realtime.broadcast('alert.changed', { type: 'alert.changed', wardId, fromLevel: 'GREEN', toLevel: level, score: ALERT_LEVEL_SCORE[level].max });
+    const event = { type: 'alert.changed' as const, wardId, fromLevel: 'GREEN', toLevel: level, score: ALERT_LEVEL_SCORE[level].max };
+    this.realtime.broadcast('alert.changed', event);
+    this.realtime.emit(`lga:${ward.lgaId}`, 'alert.changed', event);
     this.logger.log(`🔔 Alert overridden to ${level} for ward ${wardId} by ${user.name}: ${reason}`);
     return this.findByWard(wardId);
   }

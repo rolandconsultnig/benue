@@ -8,6 +8,7 @@ import type { RequestUser } from '../../common/decorators/current-user.decorator
 interface JwtPayload {
   sub: string; // user id
   phone: string;
+  username?: string | null;
   role: string;
 }
 
@@ -34,11 +35,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       select: {
         id: true,
         phone: true,
+        username: true,
         name: true,
         role: true,
         agency: true,
         lgaId: true,
         isActive: true,
+        mustChangePassword: true,
       },
     });
 
@@ -49,10 +52,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     return {
       id: user.id,
       phone: user.phone,
+      username: user.username,
       name: user.name,
       role: user.role,
       agency: user.agency,
       lgaId: user.lgaId,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 }

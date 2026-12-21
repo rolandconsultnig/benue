@@ -7,7 +7,10 @@ setlocal
 
 cd /d "%~dp0"
 set "PG_BIN=C:\Program Files\PostgreSQL\18\bin"
-set "PGPASSWORD=Samolan123"
+if not defined PGPASSWORD (
+    echo  [ERROR] Set PGPASSWORD to your local PostgreSQL password before starting development.
+    pause & exit /b 1
+)
 
 echo.
 echo  ============================================================

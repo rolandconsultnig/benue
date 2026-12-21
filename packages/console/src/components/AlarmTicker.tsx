@@ -209,6 +209,7 @@ export default function AlarmTicker() {
                         hour: '2-digit',
                         minute: '2-digit',
                         second: '2-digit',
+                        timeZone: 'Africa/Lagos',
                       })}
                     </span>
                     {!alarm.acknowledged && (

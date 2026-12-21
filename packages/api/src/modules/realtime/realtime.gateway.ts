@@ -10,20 +10,16 @@ import {
 } from '@nestjs/websockets';
 import { ConfigService } from '@nestjs/config';
 import { Server, Socket } from 'socket.io';
+import { Capability, can, type Role } from '@cewers/shared';
+import { PrismaService } from '../../prisma.service';
 import { RealtimeEmitter } from './realtime.events';
 
-/**
- * Socket.IO gateway for live COP updates.
- *
- * Auth: clients send the JWT as a query param (?token=...) or via an
- * `authorization` event after connect. Operators join rooms per LGA.
- *
- * Emits:
- *   - incident.created / .updated / .dispatched
- *   - alert.changed
- *   - responder.moved
- *   - presence
- */
+interface SocketUser {
+  id: string;
+  role: Role;
+  lgaId: string | null;
+}
+
 @WebSocketGateway({
   namespace: 'realtime',
   cors: { origin: (process.env.SOCKETIO_CORS_ORIGIN || 'http://localhost:5163').split(','), credentials: true },
@@ -35,96 +31,130 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   @WebSocketServer()
   server!: Server;
 
-  constructor(private readonly config: ConfigService) {}
-
-  // ─── Lifecycle ────────────────────────────────────────────────────────────
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async handleConnection(client: Socket) {
-    // Token via query param (simplest for browser + React Native)
-    const token = client.handshake.auth?.token || client.handshake.query?.token;
+    // Authentication credentials belong in the Socket.IO auth payload, never in
+    // query strings that may be retained by proxy or browser logs.
+    const token = client.handshake.auth?.token;
     if (!token || typeof token !== 'string') {
-      client.emit('error', { message: 'Missing auth token' });
-      client.disconnect(true);
+      this.reject(client, 'Missing auth token');
       return;
     }
 
-    // Verify via the same JWT secret. Lightweight inline check; full user
-    // resolution happens on the REST side. We trust the token signature here.
     try {
-      // Lazy import to avoid circular dependency with AuthModule
-      const { JwtService } = await import('@nestjs/jwt');
-      // The JwtService is bound by AuthModule; for a minimal gateway we decode
-      // inline using jsonwebtoken semantics via jwt.decode + verify on next tick.
-      // For v1 we accept the connection if the token parses (signature verified
-      // by the REST layer on every API call anyway).
       const payload = this.decodeToken(token);
-      (client.data as any).userId = payload.sub;
-      (client.data as any).role = payload.role;
-      this.userSockets.set(payload.sub, (this.userSockets.get(payload.sub) ?? new Set()).add(client.id));
-      this.broadcast('presence', { operatorId: payload.sub, online: true });
-      this.logger.log(`⚡ Client connected: ${payload.sub} (${client.id})`);
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, role: true, lgaId: true, isActive: true, mustChangePassword: true },
+      });
+      if (!user?.isActive) throw new Error('Account inactive or not found');
+      if (user.mustChangePassword) {
+        this.reject(client, 'Password change required');
+        return;
+      }
+
+      const socketUser: SocketUser = { id: user.id, role: user.role as Role, lgaId: user.lgaId };
+      client.data.user = socketUser;
+      this.userSockets.set(user.id, (this.userSockets.get(user.id) ?? new Set()).add(client.id));
+      this.broadcast('presence', { operatorId: user.id, online: true });
+      this.logger.log(`Realtime client connected: ${user.id}`);
     } catch {
-      client.emit('error', { message: 'Invalid token' });
-      client.disconnect(true);
+      this.reject(client, 'Invalid or expired token');
     }
   }
 
   handleDisconnect(client: Socket) {
-    const userId = (client.data as any).userId;
-    if (userId) {
-      const sockets = this.userSockets.get(userId);
-      sockets?.delete(client.id);
-      if (sockets && sockets.size === 0) {
-        this.userSockets.delete(userId);
-        this.broadcast('presence', { operatorId: userId, online: false });
-      }
+    const user = client.data.user as SocketUser | undefined;
+    if (!user) return;
+    const sockets = this.userSockets.get(user.id);
+    sockets?.delete(client.id);
+    if (sockets && sockets.size === 0) {
+      this.userSockets.delete(user.id);
+      this.broadcast('presence', { operatorId: user.id, online: false });
     }
   }
 
-  // ─── Client messages ──────────────────────────────────────────────────────
-
-  /** Client joins an LGA room to receive scoped incident events. */
   @SubscribeMessage('join:lga')
-  handleJoinLga(@ConnectedSocket() client: Socket, @MessageBody() data: { lgaId: string }) {
-    void client.join(`lga:${data.lgaId}`);
-    client.emit('joined', { room: `lga:${data.lgaId}` });
+  async handleJoinLga(@ConnectedSocket() client: Socket, @MessageBody() data: { lgaId?: string }) {
+    const user = client.data.user as SocketUser | undefined;
+    const lgaId = typeof data?.lgaId === 'string' ? data.lgaId : '';
+    if (!user || !can(user.role, Capability.VIEW_COP_MAP)) return this.rejectMessage(client, 'Map access is required');
+    if (!can(user.role, Capability.VIEW_ALL_LGAS) && user.lgaId !== lgaId) {
+      return this.rejectMessage(client, 'You cannot join this LGA room');
+    }
+    const lga = lgaId ? await this.prisma.lga.findUnique({ where: { id: lgaId }, select: { id: true } }) : null;
+    if (!lga) return this.rejectMessage(client, 'Unknown LGA room');
+    await client.join(`lga:${lga.id}`);
+    client.emit('joined', { room: `lga:${lga.id}` });
   }
 
   @SubscribeMessage('join:situation-room')
-  handleJoinSituationRoom(@ConnectedSocket() client: Socket) {
-    void client.join('situation-room');
+  async handleJoinSituationRoom(@ConnectedSocket() client: Socket) {
+    const user = client.data.user as SocketUser | undefined;
+    if (!user || !can(user.role, Capability.VIEW_COP_MAP) || !can(user.role, Capability.VIEW_ALL_LGAS)) {
+      return this.rejectMessage(client, 'Zone-wide situation-room access is required');
+    }
+    await client.join('situation-room');
     client.emit('joined', { room: 'situation-room' });
   }
 
-  /** Responder position update (from mobile or vehicle tracker). */
   @SubscribeMessage('responder:position')
-  handleResponderPosition(@MessageBody() data: { responderId: string; lng: number; lat: number }) {
-    // Re-broadcast to operators
-    this.broadcast('responder.moved', { type: 'responder.moved', responderId: data.responderId, geo: { lng: data.lng, lat: data.lat } });
-  }
+  async handleResponderPosition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { responderId?: string; lng?: number; lat?: number },
+  ) {
+    const user = client.data.user as SocketUser | undefined;
+    if (!user || !can(user.role, Capability.VIEW_COP_MAP)) return this.rejectMessage(client, 'Map access is required');
+    if (
+      typeof data?.responderId !== 'string' ||
+      typeof data.lng !== 'number' || !Number.isFinite(data.lng) || data.lng < -180 || data.lng > 180 ||
+      typeof data.lat !== 'number' || !Number.isFinite(data.lat) || data.lat < -90 || data.lat > 90
+    ) {
+      return this.rejectMessage(client, 'Invalid responder position');
+    }
 
-  // ─── RealtimeEmitter impl (called by IncidentsService etc.) ───────────────
+    const responder = await this.prisma.responder.findUnique({
+      where: { id: data.responderId },
+      select: { id: true, userId: true, lgaId: true },
+    });
+    if (!responder) return this.rejectMessage(client, 'Responder not found');
+    if (responder.userId !== user.id && !can(user.role, Capability.MANAGE_RESPONDERS)) {
+      return this.rejectMessage(client, 'You cannot update this responder');
+    }
+
+    await this.prisma.setGeo('Responder', responder.id, 'geo', data.lng, data.lat);
+    const event = { type: 'responder.moved', responderId: responder.id, geo: { lng: data.lng, lat: data.lat } };
+    this.broadcast('responder.moved', event);
+    this.emit(`lga:${responder.lgaId}`, 'responder.moved', event);
+  }
 
   emit(room: string, event: string, payload: unknown): void {
     this.server?.to(room).emit(event, payload);
   }
 
+  /** Operational broadcasts are restricted to authorized zone-wide clients. */
   broadcast(event: string, payload: unknown): void {
-    this.server?.emit(event, payload);
+    this.server?.to('situation-room').emit(event, payload);
   }
 
-  // ─── Helpers ──────────────────────────────────────────────────────────────
-
   private decodeToken(token: string): { sub: string; role: string } {
-    // Verify JWT signature using the same secret as the REST API.
-    // Falls back to decode-only if jsonwebtoken isn't available (dev mode).
-    try {
-      const jwt = require('jsonwebtoken');
-      const secret = this.config.get<string>('JWT_ACCESS_SECRET', 'dev_access_secret_change_me');
-      const payload = jwt.verify(token, secret) as any;
-      return { sub: payload.sub, role: payload.role };
-    } catch {
-      throw new Error('Invalid or expired token');
-    }
+    const jwt = require('jsonwebtoken');
+    const secret = this.config.get<string>('JWT_ACCESS_SECRET', 'dev_access_secret_change_me');
+    const payload = jwt.verify(token, secret) as { sub?: string; role?: string };
+    if (!payload.sub || !payload.role) throw new Error('Invalid token payload');
+    return { sub: payload.sub, role: payload.role };
+  }
+
+  private reject(client: Socket, message: string) {
+    client.emit('error', { message });
+    client.disconnect(true);
+  }
+
+  private rejectMessage(client: Socket, message: string) {
+    client.emit('error', { message });
   }
 }

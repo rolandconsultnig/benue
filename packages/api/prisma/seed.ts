@@ -20,7 +20,7 @@ dotenv.config({ path: '../../.env' });
 dotenv.config({ path: '.env' });
 
 import { PrismaClient, type Prisma } from '@prisma/client';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { faker } from '@faker-js/faker';
 import {
   BENUE_SOUTH_LGAS,
@@ -166,8 +166,12 @@ async function seedSops() {
 }
 
 async function seedUsers() {
-  console.log('→ Seeding demo users...');
-  const passwordHash = await bcrypt.hash('cewers123', 10);
+  console.log('→ Seeding initial users...');
+  const seedPassword = process.env.SEED_USER_PASSWORD;
+  if (!seedPassword || seedPassword.length < 12) {
+    throw new Error('SEED_USER_PASSWORD must be set to a unique temporary password of at least 12 characters');
+  }
+  const passwordHash = await bcrypt.hash(seedPassword, 12);
   const lgaByCode = new Map<string, string>();
   for (const lga of await prisma.lga.findMany()) lgaByCode.set(lga.code, lga.id);
 
@@ -175,21 +179,25 @@ async function seedUsers() {
     await prisma.user.upsert({
       where: { phone: u.phone },
       update: {
+        username: u.username?.toLowerCase() ?? null,
         name: u.name,
         role: u.role,
         agency: u.agency,
         lgaId: u.lgaCode ? lgaByCode.get(u.lgaCode) : null,
         passwordHash,
         isActive: true,
+        mustChangePassword: true,
       },
       create: {
         phone: u.phone,
+        username: u.username?.toLowerCase() ?? null,
         name: u.name,
         role: u.role,
         agency: u.agency,
         lgaId: u.lgaCode ? lgaByCode.get(u.lgaCode) : null,
         passwordHash,
         isActive: true,
+        mustChangePassword: true,
       },
     });
   }
@@ -275,9 +283,12 @@ async function seedAlertStates() {
 
 async function seedSampleIncidents() {
   console.log('→ Seeding sample incidents...');
-  // Clear existing incidents so the seed is fully idempotent
-  await prisma.incidentEvent.deleteMany();
-  await prisma.incident.deleteMany();
+  // Preserve operational data. Sample incidents are inserted only on an empty database.
+  const existing = await prisma.incident.count();
+  if (existing > 0) {
+    console.log(`  ↷ ${existing} incidents already present; sample incident seed skipped`);
+    return;
+  }
   const lgas = await prisma.lga.findMany({ include: { wards: true } });
   const operatorUser = await prisma.user.findFirst({ where: { role: 'OPERATOR' } });
   const citizenUser = await prisma.user.findFirst({ where: { role: 'CITIZEN' } });
@@ -393,6 +404,43 @@ async function seedSampleIncidents() {
   console.log(`  ✓ ${incidentCount} sample incidents`);
 }
 
+async function seedSensors() {
+  console.log('→ Seeding offline demonstration sensor registry...');
+  const lga = await prisma.lga.findUnique({ where: { code: 'OTUKPO' }, include: { wards: true } });
+  if (!lga) return;
+  const nodes = [
+    ['DEMO-UAS-01', 'Otukpo UAS registry node', 'DRONE'],
+    ['DEMO-CCTV-01', 'Otukpo CCTV registry node', 'CAMERA'],
+    ['DEMO-GEO-01', 'Otukpo geofence registry node', 'TRESPASS'],
+    ['DEMO-ACO-01', 'Otukpo acoustic registry node', 'GUNSHOT'],
+    ['DEMO-MDI-01', 'Otukpo screening gate registry node', 'METAL'],
+  ] as const;
+  for (const [externalId, name, type] of nodes) {
+    const node = await prisma.sensorNode.upsert({
+      where: { externalId },
+      update: { name, type, lgaId: lga.id, wardId: lga.wards[0]?.id ?? null },
+      create: {
+        externalId,
+        name,
+        type,
+        lgaId: lga.id,
+        wardId: lga.wards[0]?.id ?? null,
+        status: 'OFFLINE',
+        metadata: { demonstrationRegistryEntry: true },
+      },
+    });
+    const geo = lga.wards[0]
+      ? await prisma.$queryRaw<{ lng: number; lat: number }[]>`
+        SELECT ST_X(centroid::geometry) AS lng, ST_Y(centroid::geometry) AS lat FROM "Ward" WHERE id = ${lga.wards[0].id}
+      `
+      : [];
+    if (geo[0]) await prisma.$executeRaw`
+      UPDATE "SensorNode" SET geo = ST_SetSRID(ST_MakePoint(${geo[0].lng}, ${geo[0].lat}), 4326)::geography WHERE id = ${node.id}
+    `;
+  }
+  console.log(`  ✓ ${nodes.length} offline registry nodes`);
+}
+
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -422,6 +470,7 @@ async function main() {
   await seedUsers();
   await seedResponders();
   await seedAlertStates();
+  await seedSensors();
   await seedSampleIncidents();
   console.log('\n✅ Seed complete.\n');
 }

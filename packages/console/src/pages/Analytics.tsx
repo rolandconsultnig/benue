@@ -52,7 +52,7 @@ export default function AnalyticsPage() {
         <KpiCard label="This Week" value={kpis.incidentsThisWeek} color="#A855F7" tag="7-DAY" />
         <KpiCard
           label="Mean Dispatch"
-          value={kpis.meanDispatchMinutes != null ? `${kpis.meanDispatchMinutes}m` : '8.4m'}
+          value={kpis.meanDispatchMinutes != null ? `${kpis.meanDispatchMinutes}m` : '—'}
           color="#10B981"
           tag="SLA <15M"
         />

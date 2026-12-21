@@ -16,7 +16,8 @@
  *   5. Confirmation → API submission
  */
 
-import { CATEGORIES, Channel, type IncidentCategory, type CreateIncidentDto } from '@cewers/shared';
+import { CATEGORIES, BENUE_SOUTH_LGAS, Channel, type IncidentCategory, type CreateIncidentDto } from '@cewers/shared';
+import type { UssdSessionStore } from './session-store.js';
 
 // ─── Session state ────────────────────────────────────────────────────────────
 
@@ -24,24 +25,14 @@ export interface UssdSession {
   sessionId: string;
   phoneNumber: string;
   language?: string;
-  step: 'language' | 'main' | 'category' | 'category2' | 'description' | 'confirm' | 'done';
+  step: 'language' | 'main' | 'category' | 'category2' | 'description' | 'lga' | 'confirm' | 'done';
   selectedCategory?: IncidentCategory;
+  lgaCode?: string;
   description?: string;
 }
 
-// In-memory session store (production would use Redis)
-const sessions = new Map<string, UssdSession>();
-
-function getSession(sessionId: string, phoneNumber: string): UssdSession {
-  if (!sessions.has(sessionId)) {
-    sessions.set(sessionId, { sessionId, phoneNumber, step: 'language' });
-  }
-  return sessions.get(sessionId)!;
-}
-
-function endSession(sessionId: string) {
-  sessions.delete(sessionId);
-}
+// Session persistence is supplied by Redis in production or an expiring
+// in-memory store during local development. See session-store.ts.
 
 // ─── Menu text ─────────────────────────────────────────────────────────────────
 
@@ -69,13 +60,16 @@ function t(lang?: string) {
 // ─── USSD handler ─────────────────────────────────────────────────────────────
 
 export type UssdResponse = { action: 'CON' | 'END'; text: string };
-export type IncidentSubmitter = (dto: CreateIncidentDto, phone: string) => Promise<{ reference: string }>;
+export type IncidentSubmitter = (dto: CreateIncidentDto, phone: string, lgaCode?: string) => Promise<{ reference: string }>;
 
 export async function handleUssd(
   body: { sessionId: string; phoneNumber: string; text: string; serviceCode: string },
   submitIncident: IncidentSubmitter,
+  store: UssdSessionStore,
 ): Promise<UssdResponse> {
-  const session = getSession(body.sessionId, body.phoneNumber);
+  const session = await store.get(body.sessionId, body.phoneNumber);
+  let ended = false;
+  try {
   const input = body.text.trim();
 
   // USSD sends the full accumulated text (e.g. "1*3*2"), so we split on *
@@ -117,12 +111,12 @@ export async function handleUssd(
     }
 
     if (mainSelection === '2') {
-      endSession(body.sessionId);
+      ended = true;
       return { action: 'END', text: 'Track: Enter your reference number (e.g. CEW-2024-00001) via SMS to shortcode.' };
     }
 
     if (mainSelection === '3') {
-      endSession(body.sessionId);
+      ended = true;
       return { action: 'END', text: t(session.language).help };
     }
 
@@ -177,7 +171,18 @@ export async function handleUssd(
     if (!lastStep || lastStep.length < 3) {
       return { action: 'CON', text: 'Too short. Enter at least 3 characters:' };
     }
-    session.description = lastStep;
+    session.description = lastStep.slice(0, 140);
+    session.step = 'lga';
+    let menu = 'Select LGA:\n';
+    BENUE_SOUTH_LGAS.forEach((lga, index) => { menu += `${index + 1}. ${lga.name}\n`; });
+    return { action: 'CON', text: menu.trim() };
+  }
+
+  // ─── Step: LGA selection (USSD has no GPS) ─────────────────────────────────
+  if (session.step === 'lga') {
+    const lga = BENUE_SOUTH_LGAS[parseInt(lastStep, 10) - 1];
+    if (!lga) return { action: 'CON', text: 'Invalid LGA. Enter a number from 1 to 9:' };
+    session.lgaCode = lga.code;
     session.step = 'confirm';
 
     const cat = CATEGORIES.find((c) => c.value === session.selectedCategory);
@@ -195,24 +200,27 @@ export async function handleUssd(
         const dto: CreateIncidentDto = {
           category: session.selectedCategory!,
           description: session.description!,
-          geo: { lng: 8.05, lat: 7.2 }, // Default to Benue South centroid (USSD has no GPS)
           channel: Channel.USSD,
           anonymous: true, // USSD reports are anonymous by default
         };
-        const result = await submitIncident(dto, body.phoneNumber);
-        endSession(body.sessionId);
+        const result = await submitIncident(dto, body.phoneNumber, session.lgaCode);
+        ended = true;
         return { action: 'END', text: `${t(session.language).submitted}${result.reference}` };
       } catch {
-        endSession(body.sessionId);
+        ended = true;
         return { action: 'END', text: 'Error submitting. Please try again or call 112.' };
       }
     } else {
-      endSession(body.sessionId);
+      ended = true;
       return { action: 'END', text: t(session.language).cancelled };
     }
   }
 
   // Fallback
-  endSession(body.sessionId);
+  ended = true;
   return { action: 'END', text: 'Session ended.' };
+  } finally {
+    if (ended) await store.delete(body.sessionId);
+    else await store.save(session);
+  }
 }

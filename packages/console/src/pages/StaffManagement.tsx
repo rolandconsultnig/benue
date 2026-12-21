@@ -22,12 +22,12 @@ export default function StaffManagementPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [newCredentials, setNewCredentials] = useState<{ phone: string; pass: string; name: string } | null>(null);
+  const [newCredentials, setNewCredentials] = useState<{ username: string; pass: string; name: string } | null>(null);
 
   // Form State
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('cewers123');
   const [role, setRole] = useState('OPERATOR');
   const [agency, setAgency] = useState('NPF');
   const [lgaId, setLgaId] = useState('');
@@ -42,10 +42,10 @@ export default function StaffManagementPage() {
     e.preventDefault();
     setFormError('');
     try {
-      await createMut.mutateAsync({
+      const created = await createMut.mutateAsync({
         name: name.trim(),
+        username: username.trim().toLowerCase(),
         phone: phone.trim(),
-        password: password.trim(),
         role,
         agency: agency || undefined,
         lgaId: lgaId || undefined,
@@ -53,13 +53,13 @@ export default function StaffManagementPage() {
 
       setNewCredentials({
         name: name.trim(),
-        phone: phone.trim(),
-        pass: password.trim(),
+        username: username.trim().toLowerCase(),
+        pass: created.temporaryPassword,
       });
 
       setName('');
+      setUsername('');
       setPhone('');
-      setPassword('cewers123');
       setLgaId('');
     } catch (err: any) {
       setFormError(err.message || 'Failed to create staff account.');
@@ -77,7 +77,7 @@ export default function StaffManagementPage() {
   const filteredUsers = (users || []).filter((u: any) => {
     if (!search) return true;
     const q = search.toLowerCase();
-    return u.name.toLowerCase().includes(q) || u.phone.toLowerCase().includes(q) || u.role.toLowerCase().includes(q);
+    return u.name.toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q) || u.phone.toLowerCase().includes(q) || u.role.toLowerCase().includes(q);
   });
 
   return (
@@ -115,7 +115,7 @@ export default function StaffManagementPage() {
         <div className="w-full sm:w-72">
           <input
             type="text"
-            placeholder="Search by name, phone or role..."
+            placeholder="Search by name, username, phone or role..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="c2-input text-xs font-mono"
@@ -153,7 +153,7 @@ export default function StaffManagementPage() {
             <thead className="bg-slate-950/80 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
               <tr>
                 <th className="py-3 px-4">Personnel</th>
-                <th className="py-3 px-4">Contact ID</th>
+                <th className="py-3 px-4">Username / Contact</th>
                 <th className="py-3 px-4">Duty Role</th>
                 <th className="py-3 px-4">Agency</th>
                 <th className="py-3 px-4">Assigned LGA</th>
@@ -195,8 +195,9 @@ export default function StaffManagementPage() {
                         <div className="font-bold text-white text-xs">{u.name}</div>
                         <div className="text-[10px] text-slate-500">ID: {u.id.slice(-8)}</div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-orange-300">
-                        {u.phone}
+                      <td className="py-3 px-4 font-mono">
+                        <div className="text-orange-300">{u.username || 'Phone-only citizen'}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{u.phone}</div>
                       </td>
                       <td className="py-3 px-4">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${roleColors[u.role] || 'border-slate-700 text-slate-400'}`}>
@@ -229,7 +230,7 @@ export default function StaffManagementPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-[11px] text-slate-400">
-                        {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'}
+                        {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' }) : 'Never'}
                       </td>
                       <td className="py-3 px-4 text-right">
                         {u.id !== currentUser?.id && (
@@ -282,13 +283,13 @@ export default function StaffManagementPage() {
                 </div>
                 <h4 className="text-base font-bold text-white">Staff Member Created Successfully</h4>
                 <p className="text-xs text-slate-300">
-                  Provide these credentials to <strong>{newCredentials.name}</strong> to sign in:
+                  Share this one-time temporary password privately with <strong>{newCredentials.name}</strong>. It will not be shown again, and a password change is required at first sign-in.
                 </p>
 
                 <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-left space-y-2 font-mono text-xs">
                   <div>
-                    <span className="text-slate-500 uppercase text-[10px]">Phone ID:</span>
-                    <div className="text-orange-400 font-bold">{newCredentials.phone}</div>
+                    <span className="text-slate-500 uppercase text-[10px]">Username:</span>
+                    <div className="text-orange-400 font-bold">{newCredentials.username}</div>
                   </div>
                   <div>
                     <span className="text-slate-500 uppercase text-[10px]">Password:</span>
@@ -296,7 +297,7 @@ export default function StaffManagementPage() {
                   </div>
                   <div>
                     <span className="text-slate-500 uppercase text-[10px]">Login URL:</span>
-                    <div className="text-slate-300">http://66.45.231.142:4411/login</div>
+                    <div className="text-slate-300">{window.location.origin}/login</div>
                   </div>
                 </div>
 
@@ -330,9 +331,28 @@ export default function StaffManagementPage() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">Username</label>
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. isaac.ops"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                    minLength={3}
+                    maxLength={32}
+                    pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]*"
+                    title="Use 3–32 letters, numbers, dots, underscores or hyphens"
+                    className="c2-input text-xs font-mono"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">Phone ID</label>
+                    <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">Phone Contact</label>
                     <input
                       type="tel"
                       required
@@ -343,16 +363,8 @@ export default function StaffManagementPage() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-slate-400 font-mono mb-1 uppercase text-[10px]">Initial Password</label>
-                    <input
-                      type="text"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="cewers123"
-                      className="c2-input text-xs font-mono"
-                    />
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-[11px] leading-relaxed text-slate-400">
+                    A unique temporary password is generated securely after creation.
                   </div>
                 </div>
 

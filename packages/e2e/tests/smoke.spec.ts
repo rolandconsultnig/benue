@@ -12,16 +12,11 @@ test.describe('CEWERS Smoke Tests', () => {
     expect(body.info.database.status).toBe('up');
   });
 
-  test('Console App Loads and Prompts Login', async ({ page }) => {
-    // Go to the Console URL
+  test('Public Portal Loads and Offers Incident Reporting', async ({ page }) => {
     await page.goto('/');
-    
-    // Check if the title is correct
     await expect(page).toHaveTitle(/CEWERS/i);
-    
-    // We expect the login screen to be visible for an unauthenticated user
-    // The exact text might differ, but 'Login' or similar should exist
-    await expect(page.locator('text=/login|sign in/i').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Early warning/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Report an incident/i }).first()).toBeVisible();
   });
 
 });

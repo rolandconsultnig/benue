@@ -11,6 +11,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as NetInfo from '@react-native-community/netinfo';
 import type { AuthSession } from '@cewers/shared';
 
+declare const process: { env: Record<string, string | undefined> };
+
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
 const TOKEN_KEY = 'cewers_access_token';
 const REFRESH_KEY = 'cewers_refresh_token';

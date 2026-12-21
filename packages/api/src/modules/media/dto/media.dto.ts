@@ -1,4 +1,4 @@
-import { IsEnum, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, Min } from 'class-validator';
+import { IsEnum, IsLatitude, IsLongitude, IsInt, IsObject, IsOptional, IsString, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { MediaType } from '@cewers/shared';
 
@@ -17,8 +17,9 @@ export class CreateMediaAssetDto {
   @IsString()
   mimeType!: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(25 * 1024 * 1024)
   @Type(() => Number)
   sizeBytes!: number;
 

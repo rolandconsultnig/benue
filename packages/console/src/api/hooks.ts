@@ -19,6 +19,8 @@ import type {
   TrendPoint,
   CreateIncidentDto,
   UpdateIncidentDto,
+  SensorNode,
+  PlaybookExecution,
 } from '@cewers/shared';
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
@@ -49,14 +51,14 @@ export function useLogout() {
 export function useLgas() {
   return useQuery<Lga[]>({
     queryKey: ['lgas'],
-    queryFn: () => api.get('/api/lgas'),
+    queryFn: () => api.get('/api/lgas', { skipAuth: true }),
   });
 }
 
 export function useLga(idOrCode: string | undefined) {
   return useQuery<Lga>({
     queryKey: ['lgas', idOrCode],
-    queryFn: () => api.get(`/api/lgas/${idOrCode}`),
+    queryFn: () => api.get(`/api/lgas/${idOrCode}`, { skipAuth: true }),
     enabled: !!idOrCode,
   });
 }
@@ -64,7 +66,7 @@ export function useLga(idOrCode: string | undefined) {
 export function useWards(lgaIdOrCode: string | undefined) {
   return useQuery<Ward[]>({
     queryKey: ['lgas', lgaIdOrCode, 'wards'],
-    queryFn: () => api.get(`/api/lgas/${lgaIdOrCode}/wards`),
+    queryFn: () => api.get(`/api/lgas/${lgaIdOrCode}/wards`, { skipAuth: true }),
     enabled: !!lgaIdOrCode,
   });
 }
@@ -220,7 +222,48 @@ export function useSops(category?: string) {
   });
 }
 
-// ─── Users & Staff Management ────────────────────────────────────────────────
+// ─── Sensors & persisted playbook execution ─────────────────────────────────
+
+export function useSensors(type?: string) {
+  return useQuery<SensorNode[]>({
+    queryKey: ['sensors', type ?? 'ALL'],
+    queryFn: () => api.get(`/api/sensors${type ? `?type=${type}` : ''}`),
+    refetchInterval: 15_000,
+  });
+}
+
+export function usePlaybooks(incidentId?: string) {
+  return useQuery<PlaybookExecution[]>({
+    queryKey: ['playbooks', incidentId ?? 'ALL'],
+    queryFn: () => api.get(`/api/playbooks${incidentId ? `?incidentId=${incidentId}` : ''}`),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useStartPlaybook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (dto: { incidentId: string; sopCode: string }) =>
+      api.post<PlaybookExecution>('/api/playbooks/start', dto),
+    onSuccess: (execution) => {
+      qc.invalidateQueries({ queryKey: ['playbooks'] });
+      qc.invalidateQueries({ queryKey: ['incidents', execution.incidentId] });
+    },
+  });
+}
+
+export function useCompletePlaybookStep() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, stepIndex, note }: { id: string; stepIndex: number; note?: string }) =>
+      api.post<PlaybookExecution>(`/api/playbooks/${id}/steps/${stepIndex}/complete`, { note }),
+    onSuccess: (execution) => {
+      qc.invalidateQueries({ queryKey: ['playbooks'] });
+      qc.invalidateQueries({ queryKey: ['incidents', execution.incidentId] });
+    },
+  });
+}
+
 
 export function useUsers(role?: string) {
   return useQuery<any[]>({
@@ -233,13 +276,13 @@ export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: {
+      username: string;
       phone: string;
-      password: string;
       name: string;
       role: string;
       agency?: string;
       lgaId?: string;
-    }) => api.post('/api/users', dto),
+    }) => api.post<{ user: any; temporaryPassword: string }>('/api/users', dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] });
     },

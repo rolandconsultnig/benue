@@ -9,6 +9,8 @@ import { io, type Socket } from 'socket.io-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAccessToken } from './client';
 import { useAlarmStore } from '../store/alarms';
+import { useAuthStore } from '../store/auth';
+import { Capability, can, type Role } from '@cewers/shared';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
 
@@ -19,7 +21,7 @@ export function useRealtime() {
 
   useEffect(() => {
     const token = getAccessToken();
-    if (!token) return;
+    if (!token || useAuthStore.getState().user?.mustChangePassword) return;
 
     // Request notification permission
     if ('Notification' in window && Notification.permission === 'default') {
@@ -34,7 +36,12 @@ export function useRealtime() {
 
     socket.on('connect', () => {
       console.log('⚡ Realtime connected');
-      socket.emit('join:situation-room');
+      const user = useAuthStore.getState().user;
+      if (user && can(user.role as Role, Capability.VIEW_ALL_LGAS)) {
+        socket.emit('join:situation-room');
+      } else if (user?.lgaId) {
+        socket.emit('join:lga', { lgaId: user.lgaId });
+      }
     });
 
     // ─── Alarm-triggering events ───────────────────────────────────────

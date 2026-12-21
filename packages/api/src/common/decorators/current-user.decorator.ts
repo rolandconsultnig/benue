@@ -3,10 +3,12 @@ import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 export interface RequestUser {
   id: string;
   phone: string;
+  username?: string | null;
   name: string;
   role: string; // Role enum value
   agency?: string | null;
   lgaId?: string | null;
+  mustChangePassword?: boolean;
 }
 
 /**

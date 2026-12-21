@@ -19,11 +19,14 @@ import { RespondersModule } from './modules/responders/responders.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SopsModule } from './modules/sops/sops.module';
 import { MediaModule } from './modules/media/media.module';
+import { SensorsModule } from './modules/sensors/sensors.module';
+import { PlaybooksModule } from './modules/playbooks/playbooks.module';
+import { validateEnvironment } from './config/environment';
 
 @Module({
   imports: [
     // Global config — loads .env from the repo root
-    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'] }),
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'], validate: validateEnvironment }),
 
     // Rate limiting (global default: 100 req/min per IP)
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
@@ -45,6 +48,8 @@ import { MediaModule } from './modules/media/media.module';
     AnalyticsModule,
     SopsModule,
     MediaModule,
+    SensorsModule,
+    PlaybooksModule,
   ],
   controllers: [AppHealthController],
   providers: [

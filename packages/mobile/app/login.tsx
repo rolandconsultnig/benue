@@ -1,6 +1,5 @@
 /**
- * Login Screen — phone + password authentication.
- * Defaults to demo credentials for first-time users.
+ * Login Screen — citizen phone + password authentication.
  */
 
 import { useState } from 'react';
@@ -12,8 +11,8 @@ import { useAuth } from '../src/store/auth';
 
 export default function LoginScreen() {
   const { login } = useAuth();
-  const [phone, setPhone] = useState('+2348000000001');
-  const [password, setPassword] = useState('cewers123');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -77,7 +76,7 @@ export default function LoginScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.footer}>Demo: +2348000000001 / cewers123</Text>
+        <Text style={styles.footer}>Use your registered citizen phone number.</Text>
       </View>
     </KeyboardAvoidingView>
   );

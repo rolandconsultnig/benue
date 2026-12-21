@@ -10,7 +10,7 @@ export type MonitorSystemId = 'drone' | 'camera' | 'trespass' | 'gunshot' | 'met
 
 export const MONITOR_SYSTEMS: Record<
   MonitorSystemId,
-  { label: string; short: string; icon: string; code: string; color: string; desc: string; sensors: number }
+  { label: string; short: string; icon: string; code: string; color: string; desc: string }
 > = {
   drone: {
     label: 'DRONE MONITORING',
@@ -19,7 +19,6 @@ export const MONITOR_SYSTEMS: Record<
     code: 'UAS-01',
     color: '#22D3EE',
     desc: 'Unmanned aerial surveillance — patrol tracks, EO/IR feeds, battery & link telemetry across the district.',
-    sensors: 3,
   },
   camera: {
     label: 'CAMERA MONITORING',
@@ -28,7 +27,6 @@ export const MONITOR_SYSTEMS: Record<
     code: 'CCTV-GRID',
     color: '#60A5FA',
     desc: 'Urban CCTV grid — Otukpo commercial node, highway checkpoints and market junction live feeds.',
-    sensors: 6,
   },
   trespass: {
     label: 'TRESPASS MONITORING',
@@ -37,7 +35,6 @@ export const MONITOR_SYSTEMS: Record<
     code: 'GEOFENCE',
     color: '#F59E0B',
     desc: 'Geofence & beam-sensor perimeter watch over farmland belts, forest edges and border crossings.',
-    sensors: 24,
   },
   gunshot: {
     label: 'GUNSHOT DETECTION',
@@ -46,7 +43,6 @@ export const MONITOR_SYSTEMS: Record<
     code: 'ACOUSTIC-DS',
     color: '#EF4444',
     desc: 'Acoustic sensor network — muzzle-blast classification, bearing triangulation and instant location cueing.',
-    sensors: 6,
   },
   metal: {
     label: 'METAL DETECTION',
@@ -55,7 +51,6 @@ export const MONITOR_SYSTEMS: Record<
     code: 'MDI-GATE',
     color: '#A78BFA',
     desc: 'Walk-through & vehicle scanning gates — weapon-profile alerts at motor parks, markets and checkpoints.',
-    sensors: 4,
   },
 };
 

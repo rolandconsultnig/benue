@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CATEGORIES, type IncidentCategory, type CategoryMeta, Channel } from '@cewers/shared';
+import * as FileSystem from 'expo-file-system';
+import { CATEGORIES, type IncidentCategory, type CategoryMeta, Channel, type CreateIncidentDto, type PresignedUpload } from '@cewers/shared';
 import { useLocation, useCamera } from '../../src/hooks/useLocation';
 import { api, isOnline } from '../../src/api/client';
 import { enqueueReport, getQueueCount } from '../../src/api/offline';
@@ -25,7 +26,7 @@ export default function ReportScreen() {
   const [success, setSuccess] = useState(false);
 
   const { coords, loading: locLoading, getLocation } = useLocation();
-  const { photo, loading: camLoading, takePhoto, clearPhoto } = useCamera();
+  const { photo, photoUri, loading: camLoading, takePhoto, clearPhoto } = useCamera();
 
   const handleSubmit = async () => {
     if (!selectedCat || !description.trim()) {
@@ -35,28 +36,54 @@ export default function ReportScreen() {
 
     setSubmitting(true);
 
-    // Ensure we have location — await the returned coords directly
+    // A report must have a real device location or an explicit service-area selection.
     let geo = coords;
+    if (!geo) geo = await getLocation();
     if (!geo) {
-      geo = await getLocation();
+      Alert.alert('Location required', 'Enable location services so the response team can verify the report area.');
+      setSubmitting(false);
+      return;
     }
 
-    const dto = {
-      category: selectedCat.value as IncidentCategory,
-      description: description.trim(),
-      geo: geo || { lng: 8.05, lat: 7.2 }, // fallback to Benue South centroid
-      channel: Channel.APP,
-      anonymous,
-      priorityHint: selectedCat.defaultPriority,
-    };
+    const online = await isOnline();
+    if (!online && photoUri) {
+      Alert.alert('Photo needs a connection', 'Reconnect to submit the photo, or remove it and queue the text report offline.');
+      setSubmitting(false);
+      return;
+    }
 
     try {
-      const online = await isOnline();
-      if (online) {
-        await api.post('/api/incidents', dto);
-      } else {
-        await enqueueReport(dto, false);
+      const mediaIds: string[] = [];
+      if (online && photoUri) {
+        const fileInfo = await FileSystem.getInfoAsync(photoUri, { size: true });
+        if (!fileInfo.exists || !fileInfo.size) throw new Error('The selected photo could not be read. Please take it again.');
+        const upload = await api.post<PresignedUpload>('/api/media/presigned', {
+          type: 'IMAGE',
+          mimeType: 'image/jpeg',
+          sizeBytes: fileInfo.size,
+          geo,
+        });
+        const result = await FileSystem.uploadAsync(upload.url, photoUri, {
+          httpMethod: 'PUT',
+          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+          headers: { 'Content-Type': 'image/jpeg' },
+        });
+        if (result.status < 200 || result.status >= 300) throw new Error('Photo upload failed. Please try again.');
+        mediaIds.push(upload.id);
       }
+
+      const dto: CreateIncidentDto = {
+        category: selectedCat.value as IncidentCategory,
+        description: description.trim(),
+        geo,
+        channel: Channel.APP,
+        anonymous,
+        priorityHint: selectedCat.defaultPriority,
+        mediaIds,
+      };
+
+      if (online) await api.post('/api/incidents', dto);
+      else await enqueueReport(dto, false);
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
@@ -66,14 +93,7 @@ export default function ReportScreen() {
         router.navigate('/(tabs)');
       }, 2000);
     } catch (err: any) {
-      // Fallback: queue it for later sync
-      try {
-        await enqueueReport(dto, false);
-        Alert.alert('Saved', 'Report saved and will sync when online.');
-        router.navigate('/(tabs)');
-      } catch {
-        Alert.alert('Error', err.message || 'Failed to submit report.');
-      }
+      Alert.alert('Report not sent', err.message || 'Failed to submit report. Nothing was queued.');
     }
     setSubmitting(false);
   };
@@ -166,6 +186,7 @@ export default function ReportScreen() {
                 )}
               </TouchableOpacity>
             </View>
+            {photo && <TouchableOpacity onPress={clearPhoto} style={{ marginBottom: 16 }}><Text style={styles.locText}>Remove photo</Text></TouchableOpacity>}
 
             {/* Anonymous toggle */}
             <View style={styles.anonRow}>

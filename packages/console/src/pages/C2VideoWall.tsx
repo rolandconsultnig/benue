@@ -81,10 +81,6 @@ function useUptime() {
   return `${h}:${m}:${s}`;
 }
 
-function pad(n: number) {
-  return String(n).padStart(2, '0');
-}
-
 // ─── Main Component ──────────────────────────────────────────────────────────
 
 export default function C2VideoWall() {
@@ -139,11 +135,17 @@ export default function C2VideoWall() {
   );
   const dc = DEFCON_CONFIG[defcon];
 
+  const credibility = incidents.length
+    ? Math.round(incidents.reduce((sum, incident) => sum + ({ A: 100, B: 75, C: 50, D: 25 }[incident.credibility] ?? 0), 0) / incidents.length)
+    : 0;
+  const vulnerability = alerts?.length
+    ? Math.round(alerts.reduce((sum, alert) => sum + alert.score, 0) / alerts.length)
+    : 0;
   const cri = computeCRI({
     severity: Math.min(100, p1Count * 30 + p2Count * 15),
     density: Math.min(100, incidents.length * 3),
-    credibility: 65,
-    vulnerability: 70,
+    credibility,
+    vulnerability,
   });
 
   const deployed =
@@ -297,11 +299,10 @@ export default function C2VideoWall() {
               className="text-2xl font-mono font-bold tabular text-cyan-300 leading-none"
               style={{ textShadow: '0 0 14px rgba(6,182,212,0.45)' }}
             >
-              {pad(now.getUTCHours())}:{pad(now.getUTCMinutes())}:{pad(now.getUTCSeconds())}
-              <span className="text-cyan-600 text-base">Z</span>
+              {wat}<span className="text-cyan-600 text-sm"> WAT</span>
             </div>
             <div className="text-[9px] text-slate-500 mono mt-1">
-              {wat} WAT • {now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()}
+              {zulu}Z GMT • {now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()}
             </div>
           </div>
 
@@ -385,61 +386,6 @@ export default function C2VideoWall() {
 
       {/* Cinematic layers */}
       <div className="scan-beam" />
-      <BootOverlay />
-    </div>
-  );
-}
-
-// ─── Boot Overlay ─────────────────────────────────────────────────────────────
-
-function BootOverlay() {
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    // Hard removal backstop — the CSS fade-out normally finishes at 2.2s
-    const id = setTimeout(() => setGone(true), 2600);
-    return () => clearTimeout(id);
-  }, []);
-  if (gone) return null;
-  const lines = [
-    'CEWERS C2 KERNEL .................... ONLINE',
-    'AUTHCRYPT LINK 256-BIT .............. SECURE',
-    'GEOINT SENSOR GRID .................. SYNCED',
-    'BENUE SOUTH DISTRICT FRAME .......... LOCKED',
-    'MIL-STD-2525D SYMBOL LIBRARY ........ LOADED',
-    'OPERATOR CONSOLE .................... READY',
-  ];
-  return (
-    <div className="boot-overlay flex flex-col items-center justify-center gap-5">
-      <svg width="52" height="52" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"
-          stroke="#22D3EE"
-          strokeWidth="1.2"
-          fill="rgba(34,211,238,0.12)"
-        />
-        <path d="M12 6v12M8 10h8" stroke="#22D3EE" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-      <div className="text-center">
-        <div className="text-2xl font-extrabold tracking-[0.3em] text-cyan-300">CEWERS C2</div>
-        <div className="text-[10px] mono text-slate-500 tracking-[0.35em] mt-1">
-          BENUE SOUTH SENATORIAL DISTRICT • ZONE C
-        </div>
-      </div>
-      <div className="w-[380px] space-y-1">
-        {lines.map((l, i) => (
-          <div
-            key={l}
-            className="boot-line text-[10px] mono text-cyan-600/90 flex justify-between"
-            style={{ animationDelay: `${0.12 * i}s` }}
-          >
-            <span>{l.split(' ')[0]} {l.split(' ')[1] ?? ''}</span>
-            <span className="text-emerald-500">{l.split('.').pop()?.trim()}</span>
-          </div>
-        ))}
-        <div className="h-[3px] bg-slate-800/80 rounded-full overflow-hidden mt-3">
-          <div className="boot-bar h-full bg-gradient-to-r from-cyan-600 to-cyan-300" />
-        </div>
-      </div>
     </div>
   );
 }
@@ -543,7 +489,7 @@ function MapZone({ incidents, lgas, responders }: any) {
   );
 
   return (
-    <div className="tac-panel hud-bracket relative flex-1 min-w-0 flex flex-col boot-in" style={{ animationDelay: '0.25s' }}>
+    <div className="tac-panel hud-bracket relative flex-1 min-w-0 flex flex-col">
       <div className="flex-1 min-h-0 relative">
         <MapContainer
           center={[BENUE_SOUTH_CENTROID.lat, BENUE_SOUTH_CENTROID.lng]}
@@ -684,7 +630,7 @@ function MapZone({ incidents, lgas, responders }: any) {
 function LiveRail({ tracks, deployed, available, alertZones, totalIncidents }: any) {
   const navigate = useNavigate();
   return (
-    <div className="tac-panel w-[340px] flex-shrink-0 flex flex-col min-h-0 boot-in" style={{ animationDelay: '0.33s' }}>
+    <div className="tac-panel w-[340px] flex-shrink-0 flex flex-col min-h-0">
       <div className="tac-panel-header py-2">
         <span className="flex items-center gap-2">
           <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-200">Live Tracks</span>

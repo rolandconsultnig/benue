@@ -49,9 +49,22 @@ export class CreateIncidentDto {
   @IsString()
   description!: string;
 
+  @IsOptional()
   @IsObject()
   @Type(() => GeoPointDto)
-  geo!: GeoPointDto;
+  geo?: GeoPointDto;
+
+  @IsOptional()
+  @IsString()
+  lgaId?: string;
+
+  @IsOptional()
+  @IsString()
+  wardId?: string;
+
+  @IsOptional()
+  @IsString()
+  reporterPhone?: string;
 
   @IsEnum(Channel)
   channel!: Channel;

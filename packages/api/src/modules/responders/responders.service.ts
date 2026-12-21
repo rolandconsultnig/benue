@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ResponderStatus } from '@cewers/shared';
 import { PrismaService } from '../../prisma.service';
 import type { Responder, Vehicle, GeoPoint } from '@cewers/shared';
 
@@ -16,7 +17,7 @@ export class RespondersService {
 
   async findAvailable(lgaId: string): Promise<Responder[]> {
     const responders = await this.prisma.responder.findMany({
-      where: { lgaId, status: 'AVAILABLE' },
+      where: { lgaId, status: 'AVAILABLE', currentIncidentId: null },
       orderBy: { callsign: 'asc' },
     });
     return Promise.all(responders.map((r) => this.serialize(r)));
@@ -33,8 +34,27 @@ export class RespondersService {
     await this.prisma.setGeo('Responder', id, 'geo', geo.lng, geo.lat);
   }
 
-  async updateStatus(id: string, status: string): Promise<Responder> {
-    await this.prisma.responder.update({ where: { id }, data: { status: status as any } });
+  async updateStatus(id: string, status: ResponderStatus): Promise<Responder> {
+    const responder = await this.prisma.responder.findUnique({ where: { id } });
+    if (!responder) throw new NotFoundException('Responder not found');
+    const currentIncident = responder.currentIncidentId
+      ? await this.prisma.incident.findUnique({ where: { id: responder.currentIncidentId }, select: { status: true } })
+      : null;
+    if (
+      status === ResponderStatus.AVAILABLE &&
+      currentIncident &&
+      !['RESOLVED', 'CLOSED', 'DISMISSED'].includes(currentIncident.status)
+    ) {
+      throw new BadRequestException('Close or resolve the assigned incident before releasing this responder');
+    }
+
+    await this.prisma.responder.update({
+      where: { id },
+      data: {
+        status,
+        ...(status === ResponderStatus.AVAILABLE ? { currentIncidentId: null } : {}),
+      },
+    });
     return this.findOne(id);
   }
 

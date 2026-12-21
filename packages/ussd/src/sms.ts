@@ -97,12 +97,11 @@ export function smsReportToDto(report: SmsReport): CreateIncidentDto {
   return {
     category: report.category!,
     description: report.description!,
-    geo: { lng: 8.05, lat: 7.2 }, // Default centroid (SMS has no GPS)
     channel: Channel.SMS,
     anonymous: true,
   };
 }
 
 export function buildHelpReply(): string {
-  return 'CEWERS: Report via SMS:\nCEW KIDNAPPING <details>\nCEW ATTACK <details>\nCEW CATTLE <details>\nKeywords: KIDNAPPING, ATTACK, CATTLE, ROBBERY, GUNS, FIGHT, GRAZE, DISPUTE, MISSING\nOr call 112';
+  return 'CEWERS: Include the LGA name in every report.\nCEW KIDNAPPING Otukpo <details>\nCEW ATTACK Agatu <details>\nCEW CATTLE Oju <details>\nKeywords: KIDNAPPING, ATTACK, CATTLE, ROBBERY, GUNS, FIGHT, GRAZE, DISPUTE, MISSING\nOr call 112';
 }

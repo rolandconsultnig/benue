@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthSession } from '@cewers/shared';
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto, RefreshDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto, RegisterDto, RefreshDto } from './dto/auth.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -26,7 +26,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @Throttle({ default: { ttl: 60_000, limit: 20 } })
-  @ApiOperation({ summary: 'Login with phone + password' })
+  @ApiOperation({ summary: 'Login operators with username + password; citizens may use phone + password' })
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: LoginDto): Promise<AuthSession> {
     return this.auth.login(dto);
@@ -38,6 +38,15 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   refresh(@Body() dto: RefreshDto): Promise<AuthSession> {
     return this.auth.refresh(dto);
+  }
+
+  @Post('change-password')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Change the current password and rotate the session' })
+  @HttpCode(HttpStatus.OK)
+  changePassword(@Body() dto: ChangePasswordDto, @CurrentUser() user: RequestUser): Promise<AuthSession> {
+    return this.auth.changePassword(user.id, dto);
   }
 
   @Post('logout')

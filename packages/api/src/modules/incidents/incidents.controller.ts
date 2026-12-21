@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -39,11 +40,22 @@ export class IncidentsController {
     return this.incidents.findMany(query as IncidentQuery);
   }
 
+  @Get('mine')
+  @ApiOperation({ summary: 'List reports submitted by the signed-in user' })
+  @UseGuards(JwtAuthGuard)
+  findMine(@CurrentUser() user: RequestUser): Promise<Incident[]> {
+    return this.incidents.findMine(user.id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a single incident with full timeline + media' })
   @UseGuards(JwtAuthGuard)
-  findOne(@Param('id') id: string): Promise<Incident> {
-    return this.incidents.findOne(id);
+  async findOne(@Param('id') id: string, @CurrentUser() user: RequestUser): Promise<Incident> {
+    const incident = await this.incidents.findOne(id);
+    if (['CITIZEN', 'CFP'].includes(user.role) && incident.reporterId !== user.id) {
+      throw new ForbiddenException('You can only view your own reports');
+    }
+    return incident;
   }
 
   @Patch(':id')

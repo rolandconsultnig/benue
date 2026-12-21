@@ -4,6 +4,7 @@ import { useRealtime } from './api/realtime';
 import Layout from './components/Layout';
 import PublicPortal from './pages/PublicPortal';
 import LoginPage from './pages/Login';
+import ChangePasswordPage from './pages/ChangePassword';
 import OperationsDashboard from './pages/OperationsDashboard';
 import LiveMapPage from './pages/LiveMap';
 import TriagePage from './pages/Triage';
@@ -22,6 +23,7 @@ function ProtectedLayout() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   useRealtime();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (useAuthStore.getState().user?.mustChangePassword) return <Navigate to="/change-password" replace />;
   return <Layout />;
 }
 
@@ -29,6 +31,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   useRealtime();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (useAuthStore.getState().user?.mustChangePassword) return <Navigate to="/change-password" replace />;
   return <>{children}</>;
 }
 
@@ -42,7 +45,8 @@ export default function App() {
       <Route path="/portal" element={<PublicPortal />} />
 
       {/* Operator Authentication */}
-      <Route path="/login" element={isAuthenticated ? <Navigate to="/app" replace /> : <LoginPage />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to={useAuthStore.getState().user?.mustChangePassword ? '/change-password' : '/app'} replace /> : <LoginPage />} />
+      <Route path="/change-password" element={isAuthenticated ? <ChangePasswordPage /> : <Navigate to="/login" replace />} />
 
       {/* Full-screen C2 Video Wall — no sidebar layout */}
       <Route path="/c2" element={<ProtectedRoute><C2VideoWall /></ProtectedRoute>} />

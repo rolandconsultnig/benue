@@ -58,6 +58,7 @@ export class AnalyticsService {
       reportsByChannel,
       incidentsByCategory,
       resolutionRate,
+      dispatchSlaCompliance: dispatchStats.compliance,
     };
   }
 
@@ -112,14 +113,14 @@ export class AnalyticsService {
 
   // ─── Internals ────────────────────────────────────────────────────────────
 
-  private async computeDispatchTimes(): Promise<{ dispatch: number | null; onScene: number | null }> {
+  private async computeDispatchTimes(): Promise<{ dispatch: number | null; onScene: number | null; compliance: number | null }> {
     const dispatched = await this.prisma.incident.findMany({
       where: { NOT: [{ dispatchedAt: null }] },
       select: { occurredAt: true, dispatchedAt: true, onSceneAt: true },
       take: 500,
       orderBy: { dispatchedAt: 'desc' },
     });
-    if (dispatched.length === 0) return { dispatch: null, onScene: null };
+    if (dispatched.length === 0) return { dispatch: null, onScene: null, compliance: null };
 
     const dispatchMins = dispatched
       .filter((i) => i.dispatchedAt)
@@ -131,6 +132,9 @@ export class AnalyticsService {
     return {
       dispatch: dispatchMins.length ? Math.round(dispatchMins.reduce((a, b) => a + b, 0) / dispatchMins.length) : null,
       onScene: onSceneMins.length ? Math.round(onSceneMins.reduce((a, b) => a + b, 0) / onSceneMins.length) : null,
+      compliance: dispatchMins.length
+        ? dispatchMins.filter((minutes) => minutes >= 0 && minutes <= 15).length / dispatchMins.length
+        : null,
     };
   }
 
