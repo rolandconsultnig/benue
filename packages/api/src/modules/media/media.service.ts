@@ -50,6 +50,9 @@ export class MediaService implements OnModuleInit {
       endPoint: publicEndpoint,
       port: publicPort,
       useSSL: publicUseSsl,
+      // Buckets are created in us-east-1. A fixed region avoids a public
+      // getBucketRegion request before every presign and works behind Nginx.
+      region: 'us-east-1',
       accessKey: this.config.get<string>('MINIO_ACCESS_KEY', 'cewers_minio'),
       secretKey: this.config.get<string>('MINIO_SECRET_KEY', 'cewers_minio_secret'),
     });
