@@ -2,7 +2,7 @@
 
 ## 1. System Overview
 
-CEWERS uses PostgreSQL/PostGIS, a NestJS API, a React console served by Nginx, a Redis-backed USSD/SMS/Voice gateway, private MinIO object storage, and Caddy for HTTPS termination.
+CEWERS uses PostgreSQL/PostGIS, a NestJS API, a React console served by Nginx, a Redis-backed USSD/SMS/Voice gateway, private RustFS S3-compatible object storage, and Caddy or an existing host Nginx for HTTPS termination.
 
 ## 2. Production Deployment
 

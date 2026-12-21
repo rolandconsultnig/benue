@@ -13,7 +13,7 @@ This repository is the working software implementation of the CEWERS proposal. S
 | Tier | Package | Stack |
 |---|---|---|
 | **Shared domain** | `packages/shared` | TypeScript types, enums, RBAC, seed data |
-| **Backend API** | `packages/api` | NestJS + Prisma + PostgreSQL/PostGIS + Redis + Socket.IO |
+| **Backend API** | `packages/api` | NestJS + Prisma + PostgreSQL/PostGIS + Redis + Socket.IO + RustFS S3 media |
 | **C2 Console** | `packages/console` | React + Vite + Leaflet + TanStack Query (the Situation Room) |
 | **Mobile App** | `packages/mobile` | React Native (Expo) + WatermelonDB (offline-first reporting) |
 | **USSD/SMS Gateway** | `packages/ussd` | Africa's Talking sandbox + local mock |

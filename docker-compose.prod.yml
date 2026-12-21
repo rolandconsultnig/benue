@@ -37,19 +37,20 @@ services:
     logging: *default-logging
 
   minio:
-    image: quay.io/minio/minio:latest
+    # Maintained S3-compatible storage; the service name and MINIO_* settings
+    # remain unchanged for the existing S3 client and deployment environment.
+    image: rustfs/rustfs:1.0.4
     container_name: cewers-minio-prod
     restart: always
-    command: server /data
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
+      RUSTFS_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
     volumes:
       - miniodata:/data
     ports:
       - "${MINIO_BIND:-127.0.0.1}:${MINIO_PROXY_PORT:-19000}:9000"
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
       interval: 10s
       timeout: 5s
       retries: 10
