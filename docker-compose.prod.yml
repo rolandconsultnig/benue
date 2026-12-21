@@ -37,7 +37,7 @@ services:
     logging: *default-logging
 
   minio:
-    image: minio/minio:latest
+    image: quay.io/minio/minio:latest
     container_name: cewers-minio-prod
     restart: always
     command: server /data
