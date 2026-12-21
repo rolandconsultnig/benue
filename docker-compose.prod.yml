@@ -118,8 +118,9 @@ services:
       REDIS_URL: redis://redis:6379
       CHANNEL_API_KEY: ${CHANNEL_API_KEY:?Set CHANNEL_API_KEY}
       GATEWAY_CALLBACK_TOKEN: ${GATEWAY_CALLBACK_TOKEN:?Set GATEWAY_CALLBACK_TOKEN}
-      AT_USERNAME: ${AT_USERNAME:?Set AT_USERNAME}
-      AT_API_KEY: ${AT_API_KEY:?Set AT_API_KEY}
+      # The gateway performs its own fail-fast validation when this profile starts.
+      AT_USERNAME: ${AT_USERNAME:-}
+      AT_API_KEY: ${AT_API_KEY:-}
       AT_SENDER_ID: ${AT_SENDER_ID:-}
       TRUST_PROXY: "true"
       ENABLE_USSD_SIMULATOR: "false"
